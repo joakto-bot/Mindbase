@@ -6,6 +6,7 @@ import { useWB } from '../workbench/wb.jsx';
 import ModelsPage from '../components/Models.jsx';
 import ProjectSettings from '../components/ProjectSettings.jsx';
 import AIPlugins from '../components/AIPlugins.jsx';
+import TokenUsage from '../components/TokenUsage.jsx';
 
 const SETTINGS = [
   { key: 'theme', cat: 'Workbench', name: 'Color Theme', desc: 'The look of the whole app: colours, type, corners and texture. Also Ctrl+K Ctrl+T.', type: 'select', options: THEMES.map((t) => [t.id, `${t.label} (${t.desc})`]) },
@@ -24,6 +25,7 @@ const SECTIONS = [
   ['general', 'Settings'],
   ['ai', 'AI Plugins & Skills'],
   ['models', 'Models & Providers'],
+  ['usage', 'Token Usage'],
   ['project', 'Project'],
 ];
 
@@ -43,6 +45,7 @@ export default function SettingsEditor({ tab }) {
       <div className="settings-main">
         {section === 'general' && <General />}
         {section === 'ai' && <AIPlugins />}
+        {section === 'usage' && <TokenUsage />}
         {section === 'models' && (
           <>
             <h2>Models & Providers</h2>

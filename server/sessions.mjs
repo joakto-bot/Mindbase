@@ -17,6 +17,7 @@ import { shouldCapture, captureTurn } from './autocapture.mjs';
 import { profileForPrompt } from '../memory-engine/profile.mjs';
 import { snapshot } from './checkpoints.mjs';
 import { recordUse, maybeLearn } from './skilllearn.mjs';
+import { recordUsage, turnModels } from './usage.mjs';
 
 const sessions = new Map(); // key -> session
 let broadcast = () => {};
@@ -230,7 +231,8 @@ ${memoryRules(p)}
 async function spawnProcess(s) {
   const p = getProject(s.projectId);
   const o = s.options;
-  const { env, model } = await processEnv(o.provider, o.model);
+  const { env, model, provider } = await processEnv(o.provider, o.model);
+  s.providerKind = provider?.kind || 'subscription';
   // Auto-pick replaces the project's plugin and skill set with the one chosen for the task.
   const auto = o.autoPick && s.pick;
   const enabled = {};
@@ -264,6 +266,7 @@ async function spawnProcess(s) {
   s.init = null;
   s.usage.costBase = (s.usage.costBase || 0) + (s.usage.procCost || 0);
   s.usage.procCost = 0;
+  s.modelSnap = {};
   let stderr = '';
   proc.stdout.on('data', (d) => {
     s.buf += d;
@@ -422,6 +425,10 @@ function onResult(s, ev) {
   s.usage.costUsd = (s.usage.costBase || 0) + s.usage.procCost;
   s.usage.turns += 1;
   s.usage.outputTokens += ev.usage?.output_tokens || 0;
+  if (ev.modelUsage) {
+    recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: s.providerKind, models: turnModels(ev.modelUsage, s.modelSnap) });
+    s.modelSnap = ev.modelUsage;
+  }
   addItem(s, {
     kind: 'result',
     subtype: ev.subtype,
@@ -611,7 +618,7 @@ async function startTurn(s, prompt, task, repick) {
     try {
       const p = getProject(s.projectId);
       const info = p.kind === 'quick' ? 'Quick Chat (no project)' : `${p.name}: ${parsePlan(readText(join(p.dir, 'PROJECT.md'))).mainGoal || ''}`;
-      s.pick = await pickForTask(task, info);
+      s.pick = await pickForTask(task, info, { projectId: s.projectId });
       const parts = [s.pick.skills.length ? `skills: ${s.pick.skills.join(', ')}` : 'no library skills', s.pick.plugins.length ? `plugins: ${s.pick.plugins.join(', ')}` : 'no plugins'];
       addItem(s, { kind: 'note', tone: 'info', pick: s.pick, text: `Auto-picked ${parts.join('; ')}.${s.pick.why ? ` ${s.pick.why}` : ''}` });
     } catch (e) {

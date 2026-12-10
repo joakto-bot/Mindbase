@@ -973,6 +973,139 @@ kbd {
   color: var(--wb-fg-strong);
 }
 
+/* Settings → Token Usage */
+.usage {
+  max-width: 900px;
+}
+.usage-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.usage-note {
+  border-left: 3px solid var(--accent);
+  background: var(--wb-select-inactive);
+  padding: 8px 12px;
+  line-height: 1.55;
+  margin-bottom: 14px;
+}
+.usage-limits,
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.usage-limit,
+.usage-tile {
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  padding: 8px 12px;
+  display: grid;
+  gap: 2px;
+}
+.usage-limit.bad {
+  border-color: var(--s-warn);
+}
+.usage .lbl,
+.usage .sub {
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.usage-tile .val {
+  font-size: 22px;
+  color: var(--wb-fg-strong);
+  font-variant-numeric: tabular-nums;
+}
+.usage-chart {
+  position: relative;
+  overflow: hidden;
+}
+.usage-chart svg {
+  display: block;
+}
+.usage-scroll {
+  overflow-x: auto;
+}
+.usage-table {
+  min-width: 600px;
+}
+.usage-table td:first-child {
+  white-space: nowrap;
+}
+.usage-chart .grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.usage-chart .axis {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+.usage-chart .tick {
+  fill: var(--wb-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-chart .bar {
+  fill: var(--accent);
+  opacity: 0.85;
+}
+.usage-chart .bar.on {
+  opacity: 1;
+}
+.usage-tip {
+  position: absolute;
+  top: 0;
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--wb-widget, var(--wb-bg));
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+  font-variant-numeric: tabular-nums;
+}
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.usage-table th,
+.usage-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--wb-border);
+  text-align: left;
+}
+.usage-table th {
+  color: var(--wb-muted);
+  font-weight: 400;
+}
+.usage-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.usage-table td:first-child {
+  position: relative;
+}
+.usage-share {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--w);
+  background: var(--accent);
+  opacity: 0.6;
+}
+.usage-foot {
+  margin-top: 14px;
+  font-size: 12px;
+}
+
 /* boot screen */
 .boot {
   height: 100vh;

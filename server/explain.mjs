@@ -2,6 +2,7 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CACHE_DIR, readJson, writeJson, runClaude } from './util.mjs';
+import { trackJson } from './usage.mjs';
 
 const FILE = join(CACHE_DIR, 'explanations-en.json');
 const SEED = readJson(join(dirname(fileURLToPath(import.meta.url)), 'seed-explanations.json'), {});
@@ -41,6 +42,7 @@ async function generate(item) {
     ['-p', '--model', 'haiku', '--safe-mode', '--tools', '', '--no-session-persistence', '--output-format', 'json'],
     { input: prompt, timeoutMs: 120000 },
   );
+  trackJson(out, { source: 'explain' });
   let text = '';
   try {
     text = JSON.parse(out).result || '';

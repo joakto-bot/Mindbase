@@ -5,6 +5,7 @@
 import { MemoryStore } from '../memory-engine/store.mjs';
 import { updateProfile, profileForPrompt, SECTIONS } from '../memory-engine/profile.mjs';
 import { runClaude } from './util.mjs';
+import { trackJson } from './usage.mjs';
 import { getSettings } from './settings.mjs';
 
 const MEMORY_TOOLS = /^mcp__memory__(memory_write|memory_update|memory_supersede|user_profile_update)$/;
@@ -67,6 +68,7 @@ export async function captureTurn(p, { userText, assistantText, session }) {
       input: prompt({ userText, assistantText, related, profile: profileForPrompt(1500), projectName: p.kind === 'quick' ? '' : p.name }),
       timeoutMs: 120000,
     });
+    trackJson(out, { source: 'capture', projectId: p.id });
     const a = parse(out);
     const saved = [];
     for (const n of (a.notes || []).slice(0, 3)) {

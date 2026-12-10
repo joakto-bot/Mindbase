@@ -21,6 +21,7 @@ import * as skilllearn from './skilllearn.mjs';
 import * as scheduler from './scheduler.mjs';
 import * as gateway from './gateway.mjs';
 import * as vscodium from './vscodium.mjs';
+import * as usage from './usage.mjs';
 import { getSettings, saveSettings } from './settings.mjs';
 import { allExplanations, explain } from './explain.mjs';
 import { MemoryStore } from '../memory-engine/store.mjs';
@@ -319,7 +320,16 @@ route('GET', '/api/ai/usage', () => {
   }
   return { quick: use(P(projects.QUICK_ID)), projects: list };
 });
-route('GET', '/api/skills/importable', () => catalog.listImportableSkills());
+// Settings → Token Usage: totals and breakdowns from the usage ledger, with project names and the plan limits.
+route('GET', '/api/usage/stats', ({ query }) => {
+  const days = Math.max(1, Math.min(365, Number(query.get('days')) || 30));
+  const s = usage.summarize(usage.readUsage(), { days });
+  const names = new Map(projects.listProjects().map((p) => [p.id, p.name]));
+  names.set(projects.QUICK_ID, 'Quick Chat');
+  for (const r of s.byProject) r.name = names.get(r.id) || (r.id === 'none' ? 'No project (app helpers)' : 'Removed project');
+  return { ...s, limits: sessions.limits };
+});
+route('GET', '/api/skills/importable',() => catalog.listImportableSkills());
 route('POST', '/api/skills/import', ({ body }) => catalog.importSkill(body.dir, { acceptRisk: !!body.acceptRisk }));
 route('GET', '/api/profile', () => ({ text: readProfile(), file: PROFILE_FILE }));
 route('PUT', '/api/profile', ({ body }) => {

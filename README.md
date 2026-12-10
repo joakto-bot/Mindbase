@@ -181,6 +181,7 @@ App data is in `%USERPROFILE%\.mindbase`:
 - `secrets.json` (encrypted);
 - `skills/` (skill library; `.archive/` holds archived learned skills), `skill-usage.json`;
 - `USER.md` (your profile), `models/` (the local embedding model);
+- `usage.jsonl` (one line per Claude turn: tokens and API-price value per model, shown in Settings → Token Usage);
 - `schedules.json` (automations), `gateway.json` (bot tokens and allowlists), `gateway-state.json`;
 - `vscodium/` (the embedded VSCodium, its settings and extensions);
 - `extensions/` (installed extensions; bundled ones are copied here and updated when their version changes);

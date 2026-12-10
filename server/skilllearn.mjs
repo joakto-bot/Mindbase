@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, writeFileSync, readdirSync, renameSync, statSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { LIBRARY_DIR, DATA_DIR, readJson, writeJson, readText, runClaude, slugify } from './util.mjs';
+import { trackJson } from './usage.mjs';
 import { getSettings } from './settings.mjs';
 import { scanSkillDir } from './skillscan.mjs';
 
@@ -88,6 +89,7 @@ export async function maybeLearn(p, { userText, assistantText, steps = [], usedS
     input: prompt({ userText, assistantText, steps, existing, projectName: p.kind === 'quick' ? '' : p.name }),
     timeoutMs: 180000,
   });
+  trackJson(out, { source: 'skill-learning', projectId: p.id });
   const a = parse(out);
   if (!a || (a.action !== 'create' && a.action !== 'update') || !a.body || !a.description) return null;
   const folder = a.action === 'update' && existing ? existing.name : `${PREFIX}${slugify(a.name || 'skill').slice(0, 48)}`;

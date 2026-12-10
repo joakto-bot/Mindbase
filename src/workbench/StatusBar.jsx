@@ -6,7 +6,7 @@ import { useStore } from '../lib/store.jsx';
 import { useWB } from './wb.jsx';
 import { I, LANG_LABEL } from './parts.jsx';
 
-const LIMIT_NAMES = { five_hour: '5-hour window', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', default: 'Plan' };
+export const LIMIT_NAMES ={ five_hour: '5-hour window', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', default: 'Plan' };
 
 export default function StatusBar() {
   const { state } = useStore();
@@ -71,14 +71,15 @@ export default function StatusBar() {
         )}
         {c && <span className="sitem">{LANG_LABEL[c.language] || c.language}</span>}
         {limits.length > 0 && (
-          <span
+          <button
             className={`sitem ${limitBad ? 'warn' : ''}`}
-            title={limits
+            onClick={() => wb.openEditor('settings', { section: 'usage' })}
+            title={`${limits
               .map(([k, v]) => `${LIMIT_NAMES[k] || k}: ${v.status || 'unknown'}${v.resetsAt ? `, resets at ${new Date(v.resetsAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`)
-              .join('\n')}
+              .join('\n')}\nClick for token usage statistics`}
           >
             <I name={limitBad ? 'warning' : 'dashboard'} /> {limitBad ? `Limit: ${String(limitBad[1].status).replace(/_/g, ' ')}` : 'Plan OK'}
-          </span>
+          </button>
         )}
         <button className="sitem claude" title="Models and providers" onClick={() => wb.openEditor('settings', { section: 'models' })}>
           <I name="sparkle" /> Claude

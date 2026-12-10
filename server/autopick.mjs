@@ -2,6 +2,7 @@
 // The session then loads only those, so Claude has the right tools and pays no tokens for the rest.
 import { listSkills, listPlugins } from './catalog.mjs';
 import { runClaude } from './util.mjs';
+import { trackJson } from './usage.mjs';
 
 const MAX_SKILLS = 8;
 const MAX_PLUGINS = 4;
@@ -63,13 +64,14 @@ function parseAnswer(out) {
 }
 
 // Returns { skills: [folder], plugins: [id], why, at }.
-export async function pickForTask(task, projectInfo = '') {
+export async function pickForTask(task, projectInfo = '', { projectId = null } = {}) {
   const c = candidates();
   if (!c.skills.length && !c.plugins.length) return { skills: [], plugins: [], why: 'No library skills or plugins are installed.', at: new Date().toISOString() };
   const out = await runClaude(['-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools', ''], {
     input: promptFor(task, projectInfo, c),
     timeoutMs: 90000,
   });
+  trackJson(out, { source: 'autopick', projectId });
   const a = parseAnswer(out);
   const okSkills = new Set(c.skills.map((s) => s.id));
   const okPlugins = new Set(c.plugins.map((p) => p.id));
