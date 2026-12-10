@@ -53,7 +53,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Extra items from research backlog (D)
 - [ ] Smart context: plugins, tokens and memory
   - [ ] Measure and tune Auto-pick; "always on" / "never" toggles in the chat
-  - [ ] Cost per turn and per task in the UI; model routing per step
+  - [~] Cost per turn and per task in the UI (Settings → Token Usage done); model routing per step
   - [ ] Context trimming and prompt caching
   - [ ] Memory recall test set, less auto-capture noise, Autopilot lessons learned
   - [ ] Keep only changes that improve the benchmark
@@ -64,10 +64,13 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 
 ## Tasks
 - [x] Agree on the scope and plan with Claude
-- [ ] Goal 1: first commit and CI for npm test
+- [x] Goal 1: first commit (baseline)
+- [ ] Goal 1: CI for npm test (GitHub Actions)
+- [x] Token usage statistics in Settings → Token Usage (goal 6)
 - [ ] Goal 1: spec the benchmark suite and its quality metrics
 - [ ] Goal 2: run Deep Research on topics A–E (in parallel)
 
 ## Log
 - 2026-12-10: Project created in Mindbase.
 - 2026-12-10: Scope agreed. Plan refined into 7 goals, including a big research phase and an AI code-quality goal.
+- 2026-12-10: First git commit. Added token usage statistics (Settings → Token Usage, ~/.mindbase/usage.jsonl).
