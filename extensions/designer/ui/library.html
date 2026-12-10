@@ -1,0 +1,129 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="/ext-api/webview.css" />
+<link rel="stylesheet" href="picker.css" />
+<script src="/ext-api/mindbase.js"></script>
+<script src="catalog-styles.js"></script>
+<script src="catalog-layouts.js"></script>
+<script src="render.js"></script>
+<script src="picker.js"></script>
+<title>Designer</title>
+<style>
+  body { user-select: none; }
+  .sec { padding: 6px 12px 2px; font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--wb-muted); display: flex; align-items: center; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 12px 0 20px; cursor: pointer; color: var(--wb-fg); }
+  .row:hover { background: var(--wb-hover); }
+  .row .p { color: var(--wb-faint); font-size: 11px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+  .row span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tip { padding: 4px 12px 10px 20px; font-size: 12px; color: var(--wb-muted); line-height: 1.45; }
+  .act { padding: 8px 12px 6px; display: grid; gap: 6px; }
+  .box { padding: 4px 12px 8px; display: grid; gap: 6px; }
+  .pair { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); gap: 6px; align-items: center; padding: 5px; border: 1px solid var(--wb-border); border-radius: 5px; background: transparent; color: var(--wb-fg); cursor: pointer; text-align: left; font: 12px var(--font); }
+  .pair:hover { background: var(--wb-hover); border-color: var(--wb-input-border); }
+  .pair .pk-wire, .pair .pk-sw { width: 44px; height: 30px; padding: 1px; }
+  .pair .sp-h { font-size: 13px; left: 3px; top: 1px; }
+  .pair .sp-c { width: 16px; height: 11px; right: 3px; top: 3px; padding: 0 2px; gap: 2px; }
+  .pair .sp-b { height: 9px; padding: 0 4px; font-size: 6px; left: 3px; bottom: 3px; }
+  .pair small { display: block; color: var(--wb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pair b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: flex; margin: 4px 12px 8px; border: 1px solid var(--wb-input-border); border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; height: 26px; border: 0; background: transparent; color: var(--wb-fg); font: 12px var(--font); cursor: pointer; }
+  .seg button[aria-pressed='true'] { background: var(--focus); color: #fff; }
+  #picker { padding: 0 12px 12px; }
+  .pk-q.big { height: 30px; width: 100%; }
+</style>
+</head>
+<body class="mb-side">
+<div class="act"><button class="mb-btn primary mb-block" id="new">New Design</button></div>
+
+<div class="sec">Find a look in seconds</div>
+<div class="box">
+  <input id="ask" class="pk-q big" type="search" placeholder="What are you making? e.g. “kawiarnia”, “dark AI startup”" aria-label="Describe your page">
+  <div id="pairs"></div>
+  <div class="tip" id="pairs-tip" style="padding:0">Describe the page in English or Polish to get ready layout + style pairs. Click one to start a design with it.</div>
+</div>
+
+<div class="seg" role="group" aria-label="Browse"><button id="t-style" aria-pressed="true"></button><button id="t-layout" aria-pressed="false"></button></div>
+<div id="picker"></div>
+
+<div class="sec" style="margin-top:6px">Designs in this project</div>
+<div id="list"><div class="tip">Loading…</div></div>
+<div class="sec" style="margin-top:10px">How it works</div>
+<div class="tip">A design is a <b>.design.json</b> file made of sections. A <b>layout</b> decides how the page is built (sidebar, bento, slides, windows, newspaper…), a <b>style</b> how it looks (from bare browser defaults to glass and motion). Click any card to start a design with it; in an open design use <b>Page → Browse</b> to restyle it with live preview. <b>Ask Claude</b> rewrites copy or structure. Turn the Designer on in a project to get the <b>Design</b> chat mode.</div>
+<script>
+  const R = window.DesignerRender;
+  const P = window.DesignerPicker;
+  const esc = R.esc;
+  const start = (input) => mindbase.editor.openEditor('canvas', input, 'New design');
+  document.getElementById('new').onclick = () => mindbase.commands.execute('designer.new');
+
+  // browse styles or layouts
+  let kind = 'style';
+  const tS = document.getElementById('t-style');
+  const tL = document.getElementById('t-layout');
+  tS.textContent = `Styles (${Object.keys(R.PRESETS).length})`;
+  tL.textContent = `Layouts (${Object.keys(R.LAYOUTS).length})`;
+  function showPicker() {
+    tS.setAttribute('aria-pressed', String(kind === 'style'));
+    tL.setAttribute('aria-pressed', String(kind === 'layout'));
+    P.mount(document.getElementById('picker'), {
+      kind,
+      compact: true,
+      scrollToValue: false,
+      query: document.getElementById('ask').value,
+      onPick: (id) => start(kind === 'style' ? { preset: id, query: document.getElementById('ask').value } : { layout: id, query: document.getElementById('ask').value }),
+    });
+  }
+  tS.onclick = () => ((kind = 'style'), showPicker());
+  tL.onclick = () => ((kind = 'layout'), showPicker());
+
+  // describe -> best pairs
+  let t;
+  document.getElementById('ask').addEventListener('input', (e) => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const q = e.target.value.trim();
+      const pairs = P.recommend(q, 3);
+      document.getElementById('pairs-tip').hidden = !!pairs.length;
+      document.getElementById('pairs').innerHTML = pairs.length
+        ? `<div class="tip" style="padding:2px 0">Best matches</div><div style="display:grid;gap:4px">${pairs.map((p, i) => `<button class="pair" data-i="${i}" title="${esc(R.LAYOUTS[p.layout].note)}"><span class="pk-wire">${P.wire(p.layout)}</span><span class="pk-sw">${P.specimen(p.preset)}</span><span><b>${esc(R.LAYOUTS[p.layout].label)}</b><small>${esc(R.PRESETS[p.preset].label)} style</small></span></button>`).join('')}</div>`
+        : '';
+      document.querySelectorAll('.pair').forEach((b) => {
+        const p = pairs[Number(b.dataset.i)];
+        P.loadFonts(R.PRESETS[p.preset].fonts.google);
+        b.onclick = () => start({ layout: p.layout, preset: p.preset, query: q });
+      });
+      showPicker();
+    }, 200);
+  });
+  showPicker();
+
+  // designs in the project
+  async function refresh() {
+    const list = document.getElementById('list');
+    const p = await mindbase.project.get();
+    if (!p) {
+      list.innerHTML = '<div class="tip">Open a project to see its designs.</div>';
+      return;
+    }
+    let files = [];
+    try {
+      const r = await mindbase.fs.files();
+      files = (r.files || r || []).filter((f) => /\.design\.json$/i.test(f)).sort();
+    } catch (e) {
+      list.innerHTML = `<div class="tip">${esc(e.message)}</div>`;
+      return;
+    }
+    list.innerHTML = files.length
+      ? files.map((f) => `<div class="row" data-f="${esc(f)}" title="${esc(f)}"><span>${esc(f.split('/').pop().replace(/\.design\.json$/i, ''))}</span><span class="p">${esc(f.split('/').slice(0, -1).join('/'))}</span></div>`).join('')
+      : '<div class="tip">No designs yet. Create one with New Design or click a style above.</div>';
+    list.querySelectorAll('[data-f]').forEach((el) => (el.onclick = () => mindbase.editor.open(el.dataset.f)));
+  }
+  mindbase.ready.then(refresh);
+  let rt;
+  for (const ev of ['project', 'files', 'visible']) mindbase.on(ev, () => (clearTimeout(rt), (rt = setTimeout(refresh, 200))));
+</script>
+</body>
+</html>

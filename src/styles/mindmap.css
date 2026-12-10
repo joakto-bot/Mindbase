@@ -1,0 +1,493 @@
+/* Mind map (MindNode-style): tapered coloured branches, a gradient root card, pill main branches, underlined notes. */
+.mm {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  user-select: none;
+  background-color: var(--wb-bg);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--wb-fg) 13%, transparent) 1px, transparent 1.3px);
+}
+.mm::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--claude) 7%, transparent), transparent 60%);
+}
+.mm.dragging {
+  cursor: grabbing;
+}
+.mm-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.mm-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.mm-link,
+.mm-under {
+  transition:
+    d 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s;
+}
+.mm-link {
+  opacity: 0.92;
+}
+.mm-link.dim,
+.mm-under.dim {
+  opacity: 0.14;
+}
+.mm-link.draft,
+.mm-under.draft {
+  opacity: 0.45;
+}
+.mm-cross {
+  stroke: var(--wb-muted);
+  stroke-width: 1.3;
+  stroke-dasharray: 4 5;
+  opacity: 0.65;
+}
+.mm-cross.rel-contradicts {
+  stroke: var(--s-bad);
+}
+.mm-cross.rel-depends_on {
+  stroke: var(--s-warn);
+}
+
+/* nodes */
+.mm-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--wb-fg);
+  transition:
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s;
+  animation: mm-in 0.35s ease-out;
+}
+@keyframes mm-in {
+  from {
+    opacity: 0;
+  }
+}
+.mm-node.dim {
+  opacity: 0.22;
+}
+.mm-node.dragged {
+  opacity: 0.35;
+}
+.mm-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.mm-node.left .mm-label {
+  flex-direction: row-reverse;
+}
+.mm-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mm-ic {
+  color: var(--c);
+  flex: none;
+}
+
+/* root */
+.mm-root-card {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 0 18px;
+  border-radius: 18px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--claude) 0%, #c2559a 55%, #6d5df0 100%);
+  box-shadow:
+    0 14px 34px -12px color-mix(in srgb, var(--claude) 75%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.mm-root-card .t {
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+.mm-root-card .s {
+  font: 400 12.5px var(--font);
+  opacity: 0.88;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.k-root.sel .mm-root-card {
+  outline: 3px solid color-mix(in srgb, var(--claude) 45%, transparent);
+  outline-offset: 4px;
+}
+
+/* main branches */
+.d-1 .mm-label {
+  padding: 0 14px;
+  gap: 8px;
+  border-radius: 19px;
+  border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 15%, var(--wb-bg));
+  color: var(--wb-fg-strong);
+  box-shadow: 0 8px 22px -14px var(--c);
+}
+.d-1 .mm-ic {
+  font-size: 16px;
+}
+.mm-count {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--c);
+  color: #fff;
+  font: 600 11px var(--font);
+}
+.mm-node.left .mm-count {
+  margin-left: 0;
+  margin-right: auto;
+}
+.d-1:hover .mm-label {
+  background: color-mix(in srgb, var(--c) 24%, var(--wb-bg));
+}
+.d-1.sel .mm-label,
+.d-1.drop .mm-label {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 38%, transparent);
+}
+
+/* notes, goals, tasks: text sitting on the branch's underline */
+.d-2 .mm-label,
+.d-3 .mm-label {
+  padding: 0 5px 5px 2px;
+  border-radius: 6px;
+}
+.mm-node.left.d-2 .mm-label,
+.mm-node.left.d-3 .mm-label {
+  padding: 0 2px 5px 5px;
+}
+.d-2 {
+  color: var(--wb-fg-strong);
+}
+.d-2:hover .mm-label,
+.d-3:hover .mm-label {
+  background: color-mix(in srgb, var(--c) 11%, transparent);
+}
+.d-2.sel .mm-label,
+.d-3.sel .mm-label,
+.d-2.drop .mm-label,
+.d-3.drop .mm-label {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+.mm-node.drop .mm-label {
+  outline: 2px dashed var(--c);
+  outline-offset: 3px;
+}
+.mm-pin {
+  color: var(--claude);
+  font-size: 13px;
+}
+.mm-prog {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 20%, transparent);
+  color: var(--wb-fg-strong);
+  font: 600 11px var(--font);
+}
+.st-outdated .mm-t,
+.st-archived .mm-t {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.st-draft .mm-t {
+  font-style: italic;
+}
+.ts-done .mm-ic {
+  color: var(--s-good);
+}
+.ts-done .mm-t {
+  color: var(--wb-muted);
+}
+.ts-doing .mm-ic {
+  color: var(--s-warn);
+}
+.ts-blocked .mm-ic {
+  color: var(--s-bad);
+}
+
+/* fold and add buttons at the outer end */
+.mm-fold,
+.mm-add {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--c);
+  background: var(--wb-bg);
+  color: var(--c);
+  font: 700 10px var(--font);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.mm-fold .codicon,
+.mm-add .codicon {
+  font-size: 12px;
+}
+.mm-node.right .mm-fold {
+  left: calc(100% + 4px);
+}
+.mm-node.left .mm-fold {
+  right: calc(100% + 4px);
+}
+.mm-node.right .mm-add {
+  left: calc(100% + 4px);
+}
+.mm-node.left .mm-add {
+  right: calc(100% + 4px);
+}
+.mm-node.kids.right .mm-add {
+  left: calc(100% + 26px);
+}
+.mm-node.kids.left .mm-add {
+  right: calc(100% + 26px);
+}
+.k-root .mm-add {
+  left: calc(50% - 9px) !important;
+  right: auto !important;
+  top: calc(100% + 8px);
+  border-color: var(--claude);
+  color: var(--claude);
+}
+.d-1 .mm-fold,
+.d-1 .mm-add {
+  top: calc(50% - 9px);
+}
+.d-2 .mm-fold,
+.d-2 .mm-add,
+.d-3 .mm-fold,
+.d-3 .mm-add {
+  bottom: -7px;
+}
+.mm-node:hover .mm-fold,
+.mm-node:hover .mm-add,
+.mm-node.sel .mm-fold,
+.mm-node.sel .mm-add,
+.mm-fold.folded {
+  opacity: 1;
+}
+.mm-fold.folded {
+  background: var(--c);
+  color: #fff;
+  min-width: 18px;
+  width: auto;
+  padding: 0 4px;
+  border-radius: 9px;
+}
+.mm-fold:hover,
+.mm-add:hover {
+  transform: scale(1.15);
+}
+
+.mm-input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1.5px solid var(--c, var(--accent));
+  border-radius: 6px;
+  outline: none;
+  background: var(--wb-input);
+  color: var(--wb-fg-strong);
+  font: inherit;
+  user-select: text;
+}
+.k-root .mm-input {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.8);
+  color: #fff;
+  text-align: center;
+}
+.k-draft .mm-label {
+  padding: 0 2px 5px;
+}
+
+.mm-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: var(--wb-widget);
+  border: 1px solid var(--wb-widget-border);
+  box-shadow: var(--shadow);
+  font: 500 12px var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* chrome: toolbar, minimap, help, tooltip, empty hint */
+.mm-tools,
+.mm-mini,
+.mm-tip,
+.mm-hint {
+  background: color-mix(in srgb, var(--wb-widget) 90%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--wb-widget-border);
+  box-shadow: var(--shadow);
+}
+.mm-tools {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  cursor: default;
+}
+.mm-tools button {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wb-fg);
+  cursor: pointer;
+}
+.mm-tools button:hover {
+  background: var(--wb-hover);
+}
+.mm-tools button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--wb-link);
+}
+.mm-tools .sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--wb-widget-border);
+}
+.mm-tools .zoom {
+  min-width: 42px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--wb-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mm-mini {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.mm-mini .vp {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+.mm-help {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 220px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wb-bg) 80%, transparent);
+  color: var(--wb-faint);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+.mm-tip {
+  position: absolute;
+  z-index: 5;
+  width: 280px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.mm-tip b {
+  display: block;
+  color: var(--wb-fg-strong);
+}
+.mm-tip .m {
+  margin-top: 2px;
+  color: var(--wb-faint);
+  font-size: 11.5px;
+}
+.mm-tip p {
+  margin: 6px 0 0;
+  line-height: 1.45;
+  color: var(--wb-fg);
+}
+.mm-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  text-align: center;
+  cursor: default;
+}
+.mm-hint span {
+  color: var(--wb-muted);
+}
+
+/* the note reader floats over the map instead of squeezing it */
+.reader.floating {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  bottom: 136px;
+  width: min(380px, 46%);
+  z-index: 6;
+  border: 1px solid var(--wb-widget-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--wb-widget) 96%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  animation: mm-slide 0.22s ease-out;
+}
+@keyframes mm-slide {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}

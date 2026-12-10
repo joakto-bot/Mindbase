@@ -1,0 +1,41 @@
+{
+  "id": "review",
+  "name": "Review & Status",
+  "version": "1.0.0",
+  "bundled": true,
+  "description": "A code review chat mode with a checklist skill, a README template, and a Project Status view. Copy it to start your own extension.",
+  "author": "Mindbase",
+  "icon": "checklist",
+  "contributes": {
+    "activityBar": [{ "id": "status", "title": "Project Status", "icon": "pulse", "view": "ui/status.html" }],
+    "panels": [{ "id": "status", "title": "Status", "entry": "ui/status.html" }],
+    "commands": [
+      { "id": "review", "title": "Review: Review Changes Since Last Commit", "prompt": "Review the code changes since the last commit (git diff HEAD). Use the code-review-checklist skill.", "mode": "chat" },
+      { "id": "status", "title": "Review: Show Project Status", "openView": "status" }
+    ]
+  },
+  "modes": [
+    {
+      "id": "review",
+      "label": "Review",
+      "icon": "eye",
+      "description": "Claude reviews the code like a senior reviewer and records the findings in the memory.",
+      "fields": [
+        { "id": "scope", "label": "Scope", "type": "select", "options": ["changes since the last commit", "the whole project", "files named in the message"], "default": "changes since the last commit" },
+        { "id": "level", "label": "Strictness", "type": "select", "options": ["bugs only", "bugs and readability", "everything"], "default": "bugs and readability" }
+      ],
+      "prompt": "Review the code. Scope: {{scope}}. Strictness: {{level}}.\n{{text}}\nUse the code-review-checklist skill. Project goal: {{project.mainGoal}}",
+      "permissionMode": "default"
+    }
+  ],
+  "skills": ["skills/code-review-checklist"],
+  "templates": [
+    {
+      "id": "readme",
+      "name": "Project README",
+      "description": "README skeleton: summary, how to run, structure, key decisions.",
+      "path": "templates/readme",
+      "adaptPrompt": "A README.md template was copied into the project. Fill it in from PROJECT.md, the project memory and the code. Remove sections that make no sense. Keep it short and concrete."
+    }
+  ]
+}

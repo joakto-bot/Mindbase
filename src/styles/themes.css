@@ -1,0 +1,561 @@
+/* Mindbase styles beyond Dark/Light Modern. Each one changes type, shape and texture, not only colour, and
+   avoids the stock "AI app" look (purple gradients, glassy glow, giant radii, Inter everywhere).
+   Fonts are ones Windows ships, so every style works offline.
+   :root[data-style] comes after tokens.css, so it wins over :root[data-theme]. */
+
+/* ===================== Graphite: Swiss grid, safety orange, square ===================== */
+:root[data-style='graphite'] {
+  --wb-bg: #151515;
+  --wb-side: #0f0f0f;
+  --wb-border: #262626;
+  --wb-fg: #d4d1ca;
+  --wb-fg-strong: #f3f0e8;
+  --wb-muted: #8c8982;
+  --wb-faint: #5f5c57;
+  --wb-hover: #1f1f1f;
+  --wb-select: #3a1f12;
+  --wb-select-inactive: #262626;
+  --wb-input: #1b1b1b;
+  --wb-input-border: #333;
+  --wb-widget: #121212;
+  --wb-widget-border: #2e2e2e;
+  --wb-header: #0f0f0f;
+  --wb-tab: #0f0f0f;
+  --wb-tab-active: #151515;
+  --wb-tab-hover: #181818;
+  --wb-btn2: #222;
+  --wb-btn2-hover: #2c2c2c;
+  --wb-code: #0f0f0f;
+  --wb-link: #ff7a45;
+  --accent: #ff5a1f;
+  --accent-hover: #ff7038;
+  --accent-fg: #0f0f0f;
+  --accent-soft: rgba(255, 90, 31, 0.16);
+  --focus: #ff5a1f;
+  --claude: #ff5a1f;
+  --claude-soft: rgba(255, 90, 31, 0.12);
+  --shadow: none;
+  --font: 'Bahnschrift', 'Segoe UI', sans-serif;
+  --font-display: 'Bahnschrift', 'Segoe UI', sans-serif;
+}
+:root[data-style='graphite'] .section-title,
+:root[data-style='graphite'] .pane-title,
+:root[data-style='graphite'] .cc-pick-head,
+:root[data-style='graphite'] .u-msg .tag {
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+  font-weight: 500;
+}
+:root[data-style='graphite'] .etab[aria-selected='true'],
+:root[data-style='graphite'] .etab.active {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-style='graphite'] .btn.primary {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ===================== Paper: editorial, warm stock, oxblood ink, serif ===================== */
+:root[data-style='paper'] {
+  --wb-bg: #f4f0e6;
+  --wb-side: #ebe5d7;
+  --wb-border: #d9d0bd;
+  --wb-fg: #2b2620;
+  --wb-fg-strong: #15110c;
+  --wb-muted: #6b6357;
+  --wb-faint: #9a9080;
+  --wb-hover: #e5ddcb;
+  --wb-select: #e2d2b5;
+  --wb-select-inactive: #e5ddcb;
+  --wb-input: #fbf8f1;
+  --wb-input-border: #cfc4ad;
+  --wb-widget: #f8f4eb;
+  --wb-widget-border: #d9d0bd;
+  --wb-header: #ebe5d7;
+  --wb-tab: #ebe5d7;
+  --wb-tab-active: #f4f0e6;
+  --wb-tab-hover: #f0ebdf;
+  --wb-badge: #cfc4ad;
+  --wb-btn2: #e5ddcb;
+  --wb-btn2-hover: #dcd2bc;
+  --wb-code: #ece6d8;
+  --wb-link: #8c2a1c;
+  --accent: #8c2a1c;
+  --accent-hover: #a33423;
+  --accent-fg: #fbf8f1;
+  --accent-soft: rgba(140, 42, 28, 0.1);
+  --focus: #8c2a1c;
+  --claude: #a8451f;
+  --claude-soft: rgba(168, 69, 31, 0.1);
+  --shadow: 0 1px 0 rgba(43, 38, 32, 0.08), 0 8px 24px -12px rgba(43, 38, 32, 0.25);
+  --grid: #e3dccd;
+  --axis: #bfb39b;
+  --surface-chart: #f4f0e6;
+  --raised: #efe9dc;
+  --sunken: #ebe5d7;
+  --line-strong: #c8bca2;
+  --font: 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Sitka Heading', 'Sitka Text', Georgia, 'Times New Roman', serif;
+  --serif: 'Sitka Text', Georgia, 'Times New Roman', serif;
+}
+:root[data-style='paper'] .a-text.md,
+:root[data-style='paper'] .md {
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.65;
+}
+:root[data-style='paper'] .md code,
+:root[data-style='paper'] .md pre {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+:root[data-style='paper'] h1,
+:root[data-style='paper'] h2,
+:root[data-style='paper'] h3,
+:root[data-style='paper'] .cc-empty .hello,
+:root[data-style='paper'] .page h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+:root[data-style='paper'] .section-title {
+  font-family: var(--font-display);
+  text-transform: none;
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--wb-fg);
+  border-bottom: 1px solid var(--wb-border);
+  padding-bottom: 4px;
+}
+:root[data-style='paper'] .u-msg {
+  background: transparent;
+  border: 0;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  padding: 4px 0 4px 12px;
+}
+
+/* ===================== Neo-Brutal: black rules, hard shadows, yellow + cobalt ===================== */
+:root[data-style='brutal'] {
+  --wb-bg: #fffdf6;
+  --wb-side: #f6f0df;
+  --wb-border: #111111;
+  --wb-fg: #111111;
+  --wb-fg-strong: #000000;
+  --wb-muted: #3f3f3f;
+  --wb-faint: #6b6b6b;
+  --wb-hover: #ffe45c;
+  --wb-select: #ffd60a;
+  --wb-select-inactive: #f1e6b8;
+  --wb-input: #ffffff;
+  --wb-input-border: #111111;
+  --wb-widget: #ffffff;
+  --wb-widget-border: #111111;
+  --wb-header: #f6f0df;
+  --wb-tab: #f6f0df;
+  --wb-tab-active: #fffdf6;
+  --wb-tab-hover: #fff6cc;
+  --wb-badge: #111111;
+  --wb-btn2: #ffffff;
+  --wb-btn2-hover: #ffe45c;
+  --wb-code: #f6f0df;
+  --wb-link: #2340ff;
+  --accent: #2340ff;
+  --accent-hover: #1630d8;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(35, 64, 255, 0.12);
+  --focus: #2340ff;
+  --claude: #ff5530;
+  --claude-soft: rgba(255, 85, 48, 0.14);
+  --shadow: 4px 4px 0 #111111;
+  --grid: #e6dfca;
+  --axis: #111111;
+  --surface-chart: #fffdf6;
+  --raised: #ffffff;
+  --sunken: #f6f0df;
+  --line-strong: #111111;
+  --font: 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Arial Black', 'Segoe UI Black', 'Segoe UI', sans-serif;
+}
+:root[data-style='brutal'] .btn,
+:root[data-style='brutal'] .input,
+:root[data-style='brutal'] .select,
+:root[data-style='brutal'] .textarea,
+:root[data-style='brutal'] .composer-box,
+:root[data-style='brutal'] .panel,
+:root[data-style='brutal'] .modal,
+:root[data-style='brutal'] .cc-pick,
+:root[data-style='brutal'] .walk-card,
+:root[data-style='brutal'] .toast {
+  border: 2px solid #111 !important;
+}
+:root[data-style='brutal'] .btn,
+:root[data-style='brutal'] .composer-box,
+:root[data-style='brutal'] .modal,
+:root[data-style='brutal'] .toast,
+:root[data-style='brutal'] .walk-card {
+  box-shadow: 3px 3px 0 #111;
+}
+:root[data-style='brutal'] .btn {
+  font-weight: 700;
+  transition: transform 0.06s, box-shadow 0.06s;
+}
+:root[data-style='brutal'] .btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+:root[data-style='brutal'] .btn.primary {
+  background: #ffd60a;
+  color: #111;
+}
+:root[data-style='brutal'] .u-msg {
+  background: #ffd60a;
+  border: 2px solid #111;
+  box-shadow: 3px 3px 0 #111;
+}
+:root[data-style='brutal'] h1,
+:root[data-style='brutal'] h2,
+:root[data-style='brutal'] .cc-empty .hello {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+:root[data-style='brutal'] .section-title {
+  color: #111;
+  font-weight: 900;
+}
+:root[data-style='brutal'] .activitybar,
+:root[data-style='brutal'] .sidebar,
+:root[data-style='brutal'] .titlebar,
+:root[data-style='brutal'] .tabsbar {
+  border-color: #111 !important;
+}
+:root[data-style='brutal'] .statusbar {
+  background: #111;
+  color: #fffdf6;
+}
+
+/* ===================== Risograph: cream stock, fluorescent pink + riso blue, grain ===================== */
+:root[data-style='riso'] {
+  --wb-bg: #f3ede0;
+  --wb-side: #ebe2cf;
+  --wb-border: #d6cbb3;
+  --wb-fg: #26253a;
+  --wb-fg-strong: #14132b;
+  --wb-muted: #5f5b70;
+  --wb-faint: #8f8a99;
+  --wb-hover: #e6dbc4;
+  --wb-select: #ffd0e8;
+  --wb-select-inactive: #ece0cc;
+  --wb-input: #faf6ec;
+  --wb-input-border: #cdbfa3;
+  --wb-widget: #f7f1e4;
+  --wb-widget-border: #d6cbb3;
+  --wb-header: #ebe2cf;
+  --wb-tab: #ebe2cf;
+  --wb-tab-active: #f3ede0;
+  --wb-tab-hover: #efe7d6;
+  --wb-btn2: #e6dbc4;
+  --wb-btn2-hover: #ddd0b4;
+  --wb-code: #ece3d0;
+  --wb-link: #0062b1;
+  --accent: #ff3ea5;
+  --accent-hover: #ff5bb3;
+  --accent-fg: #14132b;
+  --accent-soft: rgba(255, 62, 165, 0.14);
+  --focus: #0062b1;
+  --claude: #0062b1;
+  --claude-soft: rgba(0, 98, 177, 0.12);
+  --shadow: 2px 2px 0 rgba(255, 62, 165, 0.45);
+  --g-plan: #0062b1;
+  --g-knowledge: #ff3ea5;
+  --g-claude: #00a95c;
+  --grid: #e1d6bf;
+  --axis: #b9ab8d;
+  --surface-chart: #f3ede0;
+  --raised: #efe7d6;
+  --sunken: #ebe2cf;
+  --font: 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Franklin Gothic Medium', 'Arial Narrow', 'Segoe UI', sans-serif;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .15 0 0 0 0 .14 0 0 0 0 .2 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-style='riso'] .activitybar,
+:root[data-style='riso'] .sidebar,
+:root[data-style='riso'] .auxbar,
+:root[data-style='riso'] .titlebar,
+:root[data-style='riso'] .page,
+:root[data-style='riso'] .cc-scroll {
+  background-image: var(--grain);
+}
+:root[data-style='riso'] h1,
+:root[data-style='riso'] h2,
+:root[data-style='riso'] .cc-empty .hello {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-shadow: 1.5px 1px 0 rgba(255, 62, 165, 0.55);
+}
+:root[data-style='riso'] .u-msg {
+  background: rgba(255, 62, 165, 0.1);
+  border-color: rgba(255, 62, 165, 0.45);
+}
+:root[data-style='riso'] .btn.primary {
+  box-shadow: 2px 2px 0 #0062b1;
+}
+
+/* ===================== Blueprint: drafting navy, cyan linework, grid paper ===================== */
+:root[data-style='blueprint'] {
+  --wb-bg: #10304d;
+  --wb-side: #0c2640;
+  --wb-border: #24527c;
+  --wb-fg: #cfe5fb;
+  --wb-fg-strong: #ffffff;
+  --wb-muted: #8db5da;
+  --wb-faint: #5f8ab3;
+  --wb-hover: #163b5f;
+  --wb-select: #1f5482;
+  --wb-select-inactive: #18406a;
+  --wb-input: #0d2a46;
+  --wb-input-border: #2e6699;
+  --wb-widget: #0e2b48;
+  --wb-widget-border: #2e6699;
+  --wb-header: #0c2640;
+  --wb-tab: #0c2640;
+  --wb-tab-active: #10304d;
+  --wb-tab-hover: #12355a;
+  --wb-badge: #2e6699;
+  --wb-btn2: #163b5f;
+  --wb-btn2-hover: #1d4a75;
+  --wb-code: #0c2640;
+  --wb-link: #8fdcff;
+  --accent: #7fd3ff;
+  --accent-hover: #a3e0ff;
+  --accent-fg: #0c2640;
+  --accent-soft: rgba(127, 211, 255, 0.16);
+  --focus: #7fd3ff;
+  --claude: #ffd166;
+  --claude-soft: rgba(255, 209, 102, 0.14);
+  --shadow: none;
+  --g-plan: #7fd3ff;
+  --g-knowledge: #ffd166;
+  --g-claude: #9df2c4;
+  --grid: #1c4670;
+  --axis: #4f86ba;
+  --surface-chart: #10304d;
+  --raised: #12355a;
+  --sunken: #0c2640;
+  --font: 'Bahnschrift', 'Segoe UI', sans-serif;
+  --font-display: 'Bahnschrift', 'Segoe UI', sans-serif;
+  --blueprint-grid: linear-gradient(rgba(127, 211, 255, 0.07) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(127, 211, 255, 0.07) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(rgba(127, 211, 255, 0.05) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(90deg, rgba(127, 211, 255, 0.05) 1px, transparent 1px) 0 0 / 6px 6px;
+}
+:root[data-style='blueprint'] .page,
+:root[data-style='blueprint'] .cc-scroll,
+:root[data-style='blueprint'] .editor-watermark {
+  background: var(--blueprint-grid), var(--wb-bg);
+}
+:root[data-style='blueprint'] .panel,
+:root[data-style='blueprint'] .composer-box,
+:root[data-style='blueprint'] .cc-pick,
+:root[data-style='blueprint'] .walk-card {
+  border-style: dashed;
+}
+:root[data-style='blueprint'] .section-title,
+:root[data-style='blueprint'] .pane-title {
+  font-family: var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+:root[data-style='blueprint'] .u-msg {
+  background: rgba(127, 211, 255, 0.06);
+  border: 1px dashed var(--wb-input-border);
+}
+
+/* ===================== Amber Phosphor: CRT terminal, all mono ===================== */
+:root[data-style='phosphor'] {
+  --wb-bg: #0d0a06;
+  --wb-side: #080604;
+  --wb-border: #33240c;
+  --wb-fg: #ffb547;
+  --wb-fg-strong: #ffd58a;
+  --wb-muted: #b07a1f;
+  --wb-faint: #6f4d14;
+  --wb-hover: #1c1408;
+  --wb-select: #3d2a0a;
+  --wb-select-inactive: #24190a;
+  --wb-input: #120d06;
+  --wb-input-border: #4a3410;
+  --wb-widget: #0d0a06;
+  --wb-widget-border: #4a3410;
+  --wb-header: #080604;
+  --wb-tab: #080604;
+  --wb-tab-active: #0d0a06;
+  --wb-tab-hover: #120d06;
+  --wb-badge: #4a3410;
+  --wb-btn2: #1c1408;
+  --wb-btn2-hover: #2a1e0b;
+  --wb-code: #080604;
+  --wb-link: #ffd58a;
+  --accent: #ffb000;
+  --accent-hover: #ffc233;
+  --accent-fg: #0d0a06;
+  --accent-soft: rgba(255, 176, 0, 0.14);
+  --focus: #ffb000;
+  --claude: #ffd58a;
+  --claude-soft: rgba(255, 213, 138, 0.1);
+  --shadow: 0 0 0 1px #4a3410;
+  --g-plan: #ffb000;
+  --g-knowledge: #ff7a1a;
+  --g-claude: #ffe0a3;
+  --g-missing: #6f4d14;
+  --s-good: #d7c44f;
+  --s-todo: #8a6420;
+  --grid: #24190a;
+  --axis: #4a3410;
+  --surface-chart: #0d0a06;
+  --raised: #120d06;
+  --sunken: #080604;
+  --font: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
+  --font-display: 'Cascadia Mono', Consolas, monospace;
+}
+:root[data-style='phosphor'] body {
+  text-shadow: 0 0 5px rgba(255, 176, 0, 0.22);
+}
+:root[data-style='phosphor'] .cc-scroll,
+:root[data-style='phosphor'] .page {
+  background-image: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+}
+:root[data-style='phosphor'] .u-msg::before {
+  content: '> ';
+  color: var(--accent);
+}
+:root[data-style='phosphor'] .u-msg {
+  background: transparent;
+  border: 0;
+  padding-left: 0;
+}
+
+/* ===================== Moss: quiet forest dark, lichen accent, soft corners ===================== */
+:root[data-style='moss'] {
+  --wb-bg: #1b201a;
+  --wb-side: #151914;
+  --wb-border: #2a3228;
+  --wb-fg: #d0d4c4;
+  --wb-fg-strong: #eceee2;
+  --wb-muted: #8f9884;
+  --wb-faint: #646d5b;
+  --wb-hover: #222921;
+  --wb-select: #34402a;
+  --wb-select-inactive: #283024;
+  --wb-input: #20261f;
+  --wb-input-border: #343e31;
+  --wb-widget: #181c17;
+  --wb-widget-border: #2f382c;
+  --wb-header: #151914;
+  --wb-tab: #151914;
+  --wb-tab-active: #1b201a;
+  --wb-tab-hover: #1e241d;
+  --wb-btn2: #262e24;
+  --wb-btn2-hover: #2f392c;
+  --wb-code: #151914;
+  --wb-link: #b9cc7a;
+  --accent: #a6bd62;
+  --accent-hover: #b7cc76;
+  --accent-fg: #151914;
+  --accent-soft: rgba(166, 189, 98, 0.15);
+  --focus: #a6bd62;
+  --claude: #e0a066;
+  --claude-soft: rgba(224, 160, 102, 0.12);
+  --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+  --g-plan: #86b6c9;
+  --g-knowledge: #e0a066;
+  --g-claude: #a6bd62;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Sitka Heading', Georgia, serif;
+}
+:root[data-style='moss'] .btn,
+:root[data-style='moss'] .input,
+:root[data-style='moss'] .select {
+  border-radius: 6px;
+}
+:root[data-style='moss'] .composer-box {
+  border-radius: 12px;
+}
+:root[data-style='moss'] .cc-empty .hello,
+:root[data-style='moss'] h1,
+:root[data-style='moss'] h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+}
+
+/* ===================== Terracotta: sun-baked clay, sand, deep green ===================== */
+:root[data-style='terracotta'] {
+  --wb-bg: #f7efe5;
+  --wb-side: #efe3d3;
+  --wb-border: #e0ccb5;
+  --wb-fg: #3b2b22;
+  --wb-fg-strong: #241710;
+  --wb-muted: #7b6252;
+  --wb-faint: #a68f7d;
+  --wb-hover: #ead9c4;
+  --wb-select: #f0cdb6;
+  --wb-select-inactive: #ead9c4;
+  --wb-input: #fffaf3;
+  --wb-input-border: #d8c0a4;
+  --wb-widget: #fbf4ea;
+  --wb-widget-border: #e0ccb5;
+  --wb-header: #efe3d3;
+  --wb-tab: #efe3d3;
+  --wb-tab-active: #f7efe5;
+  --wb-tab-hover: #f3e9dc;
+  --wb-btn2: #ead9c4;
+  --wb-btn2-hover: #e2ccb2;
+  --wb-code: #f0e5d6;
+  --wb-link: #1f5c4a;
+  --accent: #1f5c4a;
+  --accent-hover: #24705a;
+  --accent-fg: #fffaf3;
+  --accent-soft: rgba(31, 92, 74, 0.12);
+  --focus: #1f5c4a;
+  --claude: #c0532b;
+  --claude-soft: rgba(192, 83, 43, 0.12);
+  --shadow: 0 12px 28px -14px rgba(120, 60, 30, 0.35);
+  --g-plan: #1f5c4a;
+  --g-knowledge: #c0532b;
+  --g-claude: #c8962e;
+  --grid: #eadbc8;
+  --axis: #c7ab8c;
+  --surface-chart: #f7efe5;
+  --raised: #f3e9dc;
+  --sunken: #efe3d3;
+  --line-strong: #d0b596;
+  --font: 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Constantia', 'Sitka Heading', Georgia, serif;
+}
+:root[data-style='terracotta'] h1,
+:root[data-style='terracotta'] h2,
+:root[data-style='terracotta'] .cc-empty .hello {
+  font-family: var(--font-display);
+}
+:root[data-style='terracotta'] .composer-box {
+  border-radius: 14px;
+}
+:root[data-style='terracotta'] .btn.primary {
+  border-radius: 999px;
+  padding: 0 14px;
+}
+
+/* square corners for the strict styles */
+:root[data-style='graphite'] *,
+:root[data-style='brutal'] *,
+:root[data-style='blueprint'] *,
+:root[data-style='phosphor'] * {
+  border-radius: 0 !important;
+}
+:root[data-style='graphite'] .switch *,
+:root[data-style='blueprint'] .dot,
+:root[data-style='graphite'] .dot {
+  border-radius: 50% !important;
+}

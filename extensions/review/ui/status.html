@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="/ext-api/webview.css" />
+<script src="/ext-api/mindbase.js"></script>
+<title>Project Status</title>
+<style>
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 12px; margin: 10px 0 16px; }
+  .kpi b { display: block; font-size: 22px; font-weight: 600; color: var(--wb-fg-strong); font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--wb-muted); font-size: 12px; }
+  .goal { margin: 8px 0 12px; }
+  .goal .bar { height: 4px; border-radius: 2px; background: var(--wb-border); overflow: hidden; margin-top: 4px; }
+  .goal .bar i { display: block; height: 100%; background: var(--accent); }
+  ul { padding-left: 18px; margin: 6px 0; }
+  li { margin: 3px 0; }
+  li button { all: unset; cursor: pointer; color: var(--wb-link); }
+  li button:hover { text-decoration: underline; }
+  .when { color: var(--wb-faint); font-size: 11px; margin-left: 4px; }
+</style>
+</head>
+<body>
+<div class="mb-pad" id="root"><p class="mb-muted">Loading…</p></div>
+<script>
+  const root = document.getElementById('root');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  async function render() {
+    const p = await mindbase.project.get();
+    if (!p) {
+      root.innerHTML = '<p class="mb-muted">Open a project to see its status.</p>';
+      return;
+    }
+    const [mem, planRes] = await Promise.all([mindbase.memory.graph(), mindbase.plan.get()]);
+    const plan = planRes.plan;
+    const notes = mem.nodes.filter((n) => n.group === 'knowledge' && !n.generated && !['outdated', 'archived'].includes(n.status));
+    const tasks = plan.goals.flatMap((g) => g.tasks).concat(plan.tasks || []);
+    const done = tasks.filter((t) => t.status === 'done').length;
+    const decisions = notes.filter((n) => n.type === 'decision').sort((a, b) => String(b.updated).localeCompare(String(a.updated))).slice(0, 8);
+    const problems = notes.filter((n) => n.type === 'problem').length;
+    root.innerHTML = `
+      <h1>${esc(p.name)}</h1>
+      ${plan.mainGoal ? `<div class="mb-muted">${esc(plan.mainGoal.split('\n')[0])}</div>` : ''}
+      <div class="kpis">
+        <div class="kpi"><b>${done}/${tasks.length}</b><span>tasks done</span></div>
+        <div class="kpi"><b>${notes.length}</b><span>memory notes</span></div>
+        <div class="kpi"><b>${decisions.length}</b><span>recent decisions</span></div>
+        <div class="kpi"><b>${problems}</b><span>open problems</span></div>
+      </div>
+      <h2>Goals</h2>
+      ${plan.goals.length ? plan.goals.map((g) => {
+        const d = g.tasks.filter((t) => t.status === 'done').length;
+        const pct = g.tasks.length ? Math.round((d / g.tasks.length) * 100) : g.status === 'done' ? 100 : 0;
+        return `<div class="goal"><div class="mb-row"><span class="mb-grow">${esc(g.text)}</span><span class="mb-muted mb-small">${d}/${g.tasks.length}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+      }).join('') : '<p class="mb-muted">No goals in PROJECT.md yet.</p>'}
+      <h2>Latest decisions</h2>
+      ${decisions.length ? `<ul>${decisions.map((n) => `<li><button data-path="${esc(n.rel || '')}">${esc(n.title)}</button><span class="when">${esc(String(n.updated || '').slice(0, 10))}</span></li>`).join('')}</ul>` : '<p class="mb-muted">No decisions recorded yet.</p>'}
+      <div class="mb-row" style="margin-top:14px">
+        <button class="mb-btn claude" id="review">Review recent changes</button>
+        <button class="mb-btn" id="plan">Open plan</button>
+      </div>`;
+    root.querySelectorAll('li button').forEach((b) => (b.onclick = () => b.dataset.path && mindbase.editor.open(b.dataset.path)));
+    document.getElementById('review').onclick = () => mindbase.commands.execute('review.review');
+    document.getElementById('plan').onclick = () => mindbase.commands.execute('project.openPlan');
+  }
+  mindbase.ready.then(render).catch((e) => (root.textContent = e.message));
+  for (const ev of ['project', 'memory', 'visible']) mindbase.on(ev, () => render().catch(() => {}));
+</script>
+</body>
+</html>

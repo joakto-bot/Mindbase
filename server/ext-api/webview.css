@@ -1,0 +1,179 @@
+/* Base styles for Mindbase extension pages. Colours arrive from the Mindbase window as CSS variables,
+   so pages follow the current theme without extra work. */
+:root {
+  --wb-bg: #1f1f1f;
+  --wb-side: #181818;
+  --wb-fg: #cccccc;
+  --wb-fg-strong: #e8e8e8;
+  --wb-muted: #9d9d9d;
+  --wb-faint: #6e6e6e;
+  --wb-border: #2b2b2b;
+  --wb-hover: #2a2d2e;
+  --wb-select: #04395e;
+  --wb-input: #313131;
+  --wb-input-border: #3c3c3c;
+  --wb-btn2: #313131;
+  --wb-btn2-hover: #3c3c3c;
+  --wb-link: #4daafc;
+  --accent: #0078d4;
+  --accent-hover: #026ec1;
+  --focus: #0078d4;
+  --claude: #d97757;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Cascadia Code', Consolas, monospace;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: transparent;
+  color: var(--wb-fg);
+  font: 13px/1.4 var(--font);
+}
+body.mb-editor {
+  background: var(--wb-bg);
+}
+body.mb-side {
+  background: var(--wb-side);
+}
+a {
+  color: var(--wb-link);
+}
+h1 {
+  font-size: 22px;
+  font-weight: 400;
+  margin: 0 0 8px;
+  color: var(--wb-fg-strong);
+}
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 18px 0 8px;
+  color: var(--wb-fg-strong);
+}
+.mb-pad {
+  padding: 16px 20px;
+}
+.mb-muted {
+  color: var(--wb-muted);
+}
+.mb-small {
+  font-size: 12px;
+}
+.mb-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mb-grow {
+  flex: 1;
+  min-width: 0;
+}
+.mb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--wb-btn2);
+  color: var(--wb-fg);
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+.mb-btn:hover:not(:disabled) {
+  background: var(--wb-btn2-hover);
+}
+.mb-btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.mb-btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.mb-btn.claude {
+  background: var(--claude);
+  color: #fff;
+}
+.mb-btn.ghost {
+  background: transparent;
+}
+.mb-btn.ghost:hover {
+  background: var(--wb-hover);
+}
+.mb-btn.block {
+  width: 100%;
+}
+.mb-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mb-input,
+.mb-select,
+.mb-textarea {
+  width: 100%;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--wb-input-border);
+  border-radius: 2px;
+  background: var(--wb-input);
+  color: var(--wb-fg);
+  font: inherit;
+}
+.mb-textarea {
+  height: auto;
+  min-height: 64px;
+  padding: 5px 6px;
+  resize: vertical;
+}
+.mb-input:focus,
+.mb-select:focus,
+.mb-textarea:focus {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.mb-label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.mb-label > span {
+  font-weight: 600;
+}
+.mb-section {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--wb-muted);
+  margin: 14px 0 6px;
+}
+.mb-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 8px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.mb-list-row:hover {
+  background: var(--wb-hover);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(121, 121, 121, 0.4);
+}
