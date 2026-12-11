@@ -12,7 +12,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 ## Context
 - For: developers and makers. Released free and public on GitHub, Windows first.
 - Stack: Electron, React/Vite, Node server, Claude Code CLI (the user's own subscription), SQLite + local embeddings for memory.
-- Already built: chat modes (Plan, Loop, Deep Research, Swarm), Auto-pick of skills/plugins, per-project plugin sets, persistent memory, Designer, checkpoints, automations, VSCodium, GitHub sync (see README.md).
+- Already built: chat modes (Plan, Loop, Deep Research), Auto and Multi model routing, Auto-pick of skills/plugins, per-project plugin sets, persistent memory, Designer, checkpoints, automations, VSCodium, GitHub sync (see README.md).
 - Order of work: 1 → 2 → re-plan goals 3–7 from the research backlog → 3 → 4 → 5 → 6 → 7.
   - Measure first, so every change can be judged against numbers.
   - Research comes before building, so we build the best ideas, not just the first ones.
@@ -35,7 +35,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Pick top items with the user and update goals 3–7
 - [ ] Autonomy levels: Pair / Supervised / Autopilot
   - [ ] Level selector in the chat toolbar and per project
-  - [ ] Autopilot pipeline: spec → plan → implement → test → review → fix (built on Loop, Swarm, checkpoints)
+  - [ ] Autopilot pipeline: spec → plan → implement → test → review → fix (built on Loop, Multi, checkpoints)
   - [ ] Supervised: approval gates after spec/plan and each milestone
   - [ ] Safety: token/time/iteration budgets, stop button, checkpoint per milestone, final report
 - [ ] Code quality of what the AI writes
@@ -54,7 +54,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Extra items from research backlog (D)
 - [ ] Smart context: plugins, tokens and memory
   - [ ] Measure and tune Auto-pick; "always on" / "never" toggles in the chat
-  - [~] Cost per turn and per task in the UI (Settings → Token Usage done); model routing per step
+  - [x] Cost per turn and per task in the UI (Settings → Token Usage done); model routing per step (Auto picks a model per message, Multi per part)
   - [ ] Context trimming and prompt caching
   - [ ] Memory recall test set, less auto-capture noise, Autopilot lessons learned
   - [ ] Keep only changes that improve the benchmark
@@ -83,3 +83,4 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - 2026-12-10: Memory research (agent memory and setup studies 2024–2026) saved in research/E-memory-and-agent-config.md and docs/MEMORY-RESEARCH.md. Memory tab and plan redone: a subtle palette where colour = memory space, 15 layouts (maps, networks, 3D, time, lists), the plan as roadmap, board and map. Fixed the 3D views, which two copies of three.js had broken.
 - 2026-12-11: Account failover and plan handoff (spec 2026-12-11): extra Claude/Codex accounts with their own login folder, a fallback order in Settings, automatic switch at the limit with the conversation carried over (full or summary), waiting for the reset that survives a restart, per-account limits in Token Usage, and a new project's approved plan executed in a fresh chat.
 - 2026-12-11: Provider model lists load in the form before saving; model roles named Main/Strong/Fast instead of Opus/Sonnet/Haiku; new "OpenAI-compatible API" provider kind with a built-in Anthropic↔OpenAI bridge (server/openai-bridge.mjs), so NVIDIA, Groq, DeepSeek etc. work without a proxy.
+- 2026-12-11: Auto/Multi model routing, sectioned model menu, Swarm replaced by Multi, newest-first provider scan.

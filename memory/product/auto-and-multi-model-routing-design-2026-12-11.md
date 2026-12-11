@@ -3,13 +3,15 @@ id: auto-and-multi-model-routing-design-2026-12-11
 title: Auto and Multi model routing design (2026-12-11)
 type: decision
 space: product
-status: active
+status: outdated
 importance: 4
 source: claude
 session: 166bba99-8361-4a68-8707-0f4d27d5bb03
 created: "2026-12-11T16:03:44.271Z"
-updated: "2026-12-11T16:03:46.740Z"
+updated: "2026-12-11T20:33:18.871Z"
 valid_from: 2026-12-11
+valid_to: 2026-12-11
+superseded_by: Auto and Multi model routing implemented (2026-12-11)
 ---
 Agreed with the user on 2026-12-11. Spec: docs/superpowers/specs/2026-12-11-auto-multi-models-design.md. Plan: docs/superpowers/plans/2026-12-11-auto-multi-models.md. To be built in a fresh session, natively, not yet built.
 
