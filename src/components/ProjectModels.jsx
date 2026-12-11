@@ -78,7 +78,9 @@ export default function ProjectModels({ value, onChange, def, onDefault }) {
 }
 
 function ProviderModels({ provider, value, def, onToggle, onDefault }) {
-  const { list, error } = useModels(provider.id);
+  const { list, error, rescan } = useModels(provider.id);
+  const { toast } = useStore();
+  const [scanning, setScanning] = useState(false);
   const [q, setQ] = useState('');
   const [freeOnly, setFreeOnly] = useState(provider.kind === 'openrouter');
   const big = (list?.length || 0) > 12;
@@ -109,6 +111,24 @@ function ProviderModels({ provider, value, def, onToggle, onDefault }) {
             </label>
           </>
         )}
+        <button
+          type="button"
+          className="btn small ghost"
+          disabled={scanning}
+          title="Fetch this provider's model list again (newest models first)"
+          onClick={async () => {
+            setScanning(true);
+            try {
+              await rescan();
+            } catch (e) {
+              toast(e.message, 'error');
+            } finally {
+              setScanning(false);
+            }
+          }}
+        >
+          <I name="refresh" /> {scanning ? 'Scanning…' : 'Rescan'}
+        </button>
       </div>
       {error && <span className="small-text error-text">{error}</span>}
       {list === null && <span className="muted small-text">Loading models…</span>}
@@ -117,7 +137,7 @@ function ProviderModels({ provider, value, def, onToggle, onDefault }) {
           <ModelChip key={`a-${alias}`} entry={{ provider: provider.id, model: alias }} name={alias[0].toUpperCase() + alias.slice(1)} sub={`→ ${id}`} value={value} def={def} onToggle={onToggle} onDefault={onDefault} />
         ))}
         {shown.map((m) => (
-          <ModelChip key={m.id} entry={{ provider: provider.id, model: m.id }} name={m.name || m.id} sub={[m.free && provider.kind !== 'subscription' ? 'free' : '', m.context ? `${Math.round(m.context / 1000)}k` : ''].filter(Boolean).join(' · ')} value={value} def={def} onToggle={onToggle} onDefault={onDefault} />
+          <ModelChip key={m.id} entry={{ provider: provider.id, model: m.id }} name={m.name || m.id} sub={[m.free && provider.kind !== 'subscription' ? 'free' : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.created ? new Date(m.created).toISOString().slice(0, 7) : ''].filter(Boolean).join(' · ')} value={value} def={def} onToggle={onToggle} onDefault={onDefault} />
         ))}
       </div>
     </section>

@@ -34,6 +34,7 @@ export function useProviders() {
 
 export function useModels(providerId) {
   const [state, setState] = useState(() => modelsCache.get(providerId || 'subscription') || { list: null, error: null });
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const id = providerId || 'subscription';
     const hit = modelsCache.get(id);
@@ -47,8 +48,15 @@ export function useModels(providerId) {
         setState(v);
       })
       .catch((e) => setState({ list: [], error: e.message }));
-  }, [providerId]);
-  return state;
+  }, [providerId, tick]);
+  // Rescan: the server forgets its cached list too, then the list is fetched again
+  const rescan = async () => {
+    const id = providerId || 'subscription';
+    await api.post(`/api/providers/${id}/rescan`, {});
+    modelsCache.delete(id);
+    setTick((t) => t + 1);
+  };
+  return { ...state, rescan };
 }
 
 // Model roles of an API provider. The keys are the slots Claude Code maps through ANTHROPIC_DEFAULT_*_MODEL; the
@@ -662,7 +670,7 @@ function FailoverSection({ providers }) {
   );
 }
 
-export const clearModelsCache = () => modelsCache.clear();
+export const clearModelsCache = (id) => (id ? modelsCache.delete(id) : modelsCache.clear());
 export const EMPTY_PROVIDER = EMPTY;
 
 export function ProviderForm({ form, setForm, kinds, onSave, onCancel, onLogin, inline }) {

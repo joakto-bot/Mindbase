@@ -256,16 +256,40 @@ export async function processEnv(providerId, requestedModel) {
 
 // ---------- model lists ----------
 
-// Model names each app accepted at the time of writing. "default" leaves the choice to the app (always works);
-// newer names can be added per account in Settings → Models and Providers.
+// Model names each app accepted at the time of writing (checked 2026-12-11 against the apps' docs; these CLIs have
+// no model list API). "default" leaves the choice to the app (always works); newer names can be added per account
+// in Settings → Models and Providers.
 const ENGINE_MODELS = {
-  codex: [['gpt-5.1-codex', 'GPT-5.1 Codex'], ['gpt-5.1-codex-mini', 'GPT-5.1 Codex Mini'], ['gpt-5.1', 'GPT-5.1']],
-  gemini: [['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash'], ['gemini-3-pro-preview', 'Gemini 3 Pro (preview)']],
+  codex: [['gpt-6-sol', 'GPT-6 Sol'], ['gpt-6-luna', 'GPT-6 Luna']],
+  gemini: [['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)'], ['gemini-3-flash-preview', 'Gemini 3 Flash (preview)'], ['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash']],
   copilot: [['claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['gpt-5', 'GPT-5'], ['gpt-5-mini', 'GPT-5 mini']],
   qwen: [['qwen3-coder-plus', 'Qwen3 Coder Plus']],
 };
 
 let orCache = { at: 0, list: [] };
+const scanCache = new Map(); // provider id -> { at, list } for the Anthropic API scan
+
+// Newest first by release date (`created`: epoch ms or an ISO date); models without a date follow in input order.
+export function sortNewest(list) {
+  const when = (m) => (typeof m.created === 'number' ? m.created : m.created ? Date.parse(m.created) || 0 : 0);
+  const dated = list.filter((m) => when(m) > 0).sort((a, b) => when(b) - when(a));
+  return [...dated, ...list.filter((m) => !(when(m) > 0))];
+}
+
+// "Rescan": forget the cached model list of one provider (or all), so the next listModels fetches it again.
+export function clearModelCache(providerId) {
+  let kind = null;
+  try {
+    kind = providerId ? getProvider(providerId).kind : null;
+  } catch {
+    // unknown id: clear everything
+  }
+  if (!kind || kind === 'openrouter') orCache = { at: 0, list: [] };
+  if (providerId) scanCache.delete(providerId);
+  else scanCache.clear();
+  return { ok: true };
+}
+
 export async function listModels(providerId) {
   const p = getProvider(providerId);
   return modelsOf(p, () => getSecret(p.id));
@@ -288,12 +312,29 @@ async function modelsOf(p, keyOf) {
     return [['default', `Default (${ACCOUNTS[p.kind].app} decides)`], ...extra, ...known].map(([id, name]) => ({ id, name, free: false }));
   }
   if (p.kind === 'subscription' || p.kind === 'anthropic') {
-    return [
+    // the aliases always point to the newest version of each tier
+    const aliases = [
       { id: 'opus', name: 'Opus (strongest)', free: false },
       { id: 'fable', name: 'Fable', free: false },
       { id: 'sonnet', name: 'Sonnet (faster)', free: false },
       { id: 'haiku', name: 'Haiku (cheapest)', free: false },
     ];
+    if (p.kind === 'subscription') return aliases;
+    // with an API key, also the dated models the key can use
+    const hit = p.id && scanCache.get(p.id);
+    if (hit && Date.now() - hit.at < 3600e3) return [...aliases, ...hit.list];
+    try {
+      const key = await keyOf();
+      if (!key) return aliases;
+      const r = await fetch('https://api.anthropic.com/v1/models?limit=1000', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return aliases;
+      const j = await r.json();
+      const list = sortNewest((j.data || []).map((m) => ({ id: m.id, name: m.display_name || m.id, free: false, created: Date.parse(m.created_at) || undefined })));
+      if (p.id) scanCache.set(p.id, { at: Date.now(), list });
+      return [...aliases, ...list];
+    } catch {
+      return aliases;
+    }
   }
   if (p.kind === 'openrouter') {
     if (Date.now() - orCache.at > 3600e3) {
@@ -311,9 +352,10 @@ async function modelsOf(p, keyOf) {
             context: m.context_length,
             pricePerM: { in: Number(m.pricing?.prompt || 0) * 1e6, out: Number(m.pricing?.completion || 0) * 1e6 },
             description: String(m.description || '').slice(0, 300),
-          }))
-          .sort((a, b) => (b.free - a.free) || a.id.localeCompare(b.id)),
+            created: m.created ? m.created * 1000 : undefined,
+          })),
       };
+      orCache.list = sortNewest(orCache.list);
     }
     return orCache.list;
   }
@@ -336,14 +378,19 @@ async function modelsOf(p, keyOf) {
     const j = await r.json().catch(() => ({}));
     // embedding, safety and other non-chat models cannot answer in a chat
     const NOT_CHAT = /embed|guard|safety|clip|detector|retriever|rerank|whisper|tts|pii|calibration|decider|moderation|dall-e|image-gen/i;
-    return (j.data || []).filter((m) => !NOT_CHAT.test(m.id)).map((m) => ({ id: m.id, name: m.id, free: false })).sort((a, b) => a.id.localeCompare(b.id));
+    return sortNewest(
+      (j.data || [])
+        .filter((m) => !NOT_CHAT.test(m.id))
+        .map((m) => ({ id: m.id, name: m.id, free: false, created: m.created ? m.created * 1000 : undefined }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    );
   }
   if (p.kind === 'custom') {
     try {
       const key = await keyOf();
       const r = await fetch(`${baseOf(p.baseUrl)}/v1/models`, { headers: key ? { authorization: `Bearer ${key}`, 'x-api-key': key } : {}, signal: AbortSignal.timeout(5000) });
       const j = await r.json();
-      return (j.data || []).map((m) => ({ id: m.id, name: m.display_name || m.id, free: false }));
+      return sortNewest((j.data || []).map((m) => ({ id: m.id, name: m.display_name || m.id, free: false, created: m.created_at ? Date.parse(m.created_at) || undefined : undefined })));
     } catch {
       return [];
     }

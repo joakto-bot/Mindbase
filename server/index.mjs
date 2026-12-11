@@ -232,6 +232,7 @@ route('DELETE', '/api/providers/:pid', async ({ pid, query }) => {
   return { ok: true };
 });
 route('GET', '/api/providers/:pid/models', ({ pid }) => providers.listModels(pid));
+route('POST', '/api/providers/:pid/rescan', ({ pid }) => providers.clearModelCache(pid));
 route('POST', '/api/providers/preview-models', ({ body }) => providers.previewModels(body));
 route('POST', '/api/providers/:pid/test', ({ pid }) => providers.testProvider(pid));
 // subscription accounts (Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code)
