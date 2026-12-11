@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick } from './router.mjs';
+import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt } from './router.mjs';
 import { parseJsonAnswer } from './util.mjs';
 
 const PM = [{ provider: 'subscription', model: 'opus' }, { provider: 'subscription', model: 'haiku' }, { provider: 'or1', model: 'qwen/qwen3-coder:free' }];
@@ -52,4 +52,23 @@ test('prompts name every project model and ask for JSON only', () => {
 });
 test('withPick switches the model and keeps the route', () => {
   assert.deepEqual(withPick({ route: 'auto', provider: 'subscription', model: 'opus', permissionMode: 'acceptEdits' }, { provider: 'or1', model: 'q', why: 'x' }), { route: 'auto', provider: 'or1', model: 'q', permissionMode: 'acceptEdits' });
+});
+test('planParts with one project model does not ask the orchestrator', async () => {
+  const out = await planParts('x', [PM[0]], { ask: () => { throw new Error('must not call'); }, fallback: PM[0] });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].model, 'opus');
+  assert.equal(out[0].task, 'x');
+});
+test('planParts returns [] when the orchestrator answers junk', async () => {
+  assert.deepEqual(await planParts('x', PM, { ask: async () => 'junk', fallback: PM[0] }), []);
+});
+test('planParts uses the validated parts of the answer', async () => {
+  const out = await planParts('x', PM, { ask: async () => ({ parts: [{ task: 'a', provider: 'or1', model: 'qwen/qwen3-coder:free' }, { task: 'b', model: 'nope' }] }), fallback: PM[0] });
+  assert.deepEqual(out.map((p) => p.model), ['qwen/qwen3-coder:free', 'opus']);
+});
+test('lanePrompt names the agent and the other parts', () => {
+  const t = lanePrompt(1, [{ task: 'a' }, { task: 'b' }]);
+  assert.match(t, /agent 2 of 2/);
+  assert.match(t, /1\. a/);
+  assert.match(t, /Your task: b/);
 });

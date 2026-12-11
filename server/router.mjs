@@ -90,6 +90,22 @@ export function validateParts(answer, projectModels, fallback) {
     });
 }
 
+// The prompt of Multi lane i (0-based): its own part, the others' parts, and the rules for sharing the folder.
+export function lanePrompt(i, parts, whole = '') {
+  const list = parts.map((p, j) => `${j + 1}. ${p.task}`).join('\n');
+  return `[Mode: Multi, agent ${i + 1} of ${parts.length}]\nYour task: ${parts[i].task}\nThe other agents work in parallel on:\n${list}\nWork only on your task and the files it needs; do not edit files the others work on. In PROJECT.md change only the status of your own task. At the end verify the result, write a memory note and describe briefly what you did.${whole ? `\nThe whole task, for context: ${clip(whole, 2000)}` : ''}`;
+}
+
+// Multi: the parts of a task, each with a project model. One project model: one part, no orchestrator call.
+// ask(prompt) -> parsed JSON is injected (askOrchestrator in the app).
+export async function planParts(task, projectModels, { ask, fallback, modelsText = '' } = {}) {
+  if ((projectModels || []).length === 1) {
+    const m = projectModels[0];
+    return [{ task: String(task).trim(), provider: provOf(m), model: m.model, why: 'only model in the project' }];
+  }
+  return validateParts(await ask(splitPrompt(task, modelsText)), projectModels, fallback);
+}
+
 // Options for a turn on the picked model; the route (auto/multi) and everything else stay.
 export function withPick(options, pick) {
   return { ...options, provider: provOf(pick), model: pick.model };

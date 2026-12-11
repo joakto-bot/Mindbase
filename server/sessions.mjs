@@ -16,7 +16,7 @@ import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
-import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, projectDefault, modelLabel } from './router.mjs';
+import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, projectDefault, modelLabel, planParts, validateParts, lanePrompt, splitPrompt, MAX_PARTS } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 import { profileForPrompt } from '../memory-engine/profile.mjs';
@@ -141,7 +141,7 @@ export function listSessions(projectId) {
 
 export function getTranscript(projectId, key) {
   const p = getProject(projectId);
-  return readText(transcriptFile(p, key))
+  const items = readText(transcriptFile(p, key))
     .split('\n')
     .filter(Boolean)
     .map((l) => {
@@ -152,6 +152,28 @@ export function getTranscript(projectId, key) {
       }
     })
     .filter(Boolean);
+  // a later line with the same id is an update of that item (updateItem): keep its place, take the new content
+  const at = new Map();
+  const out = [];
+  for (const it of items) {
+    if (at.has(it.id)) out[at.get(it.id)] = it;
+    else {
+      at.set(it.id, out.length);
+      out.push(it);
+    }
+  }
+  return out;
+}
+
+// Rewrites an item (appends the new version with the same id; getTranscript and the UI keep the latest).
+function updateItem(s, item) {
+  try {
+    appendFileSync(transcriptFile(getProject(s.projectId), s.key), JSON.stringify(item) + '\n', 'utf8');
+  } catch {
+    // see addItem
+  }
+  broadcast({ t: 'item', key: s.key, item, update: true });
+  return item;
 }
 
 function loadOrCreate(projectId, key) {
@@ -988,8 +1010,6 @@ function composePrompt(mode, text, mo = {}) {
       const n = { quick: 3, standard: 5, deep: 8 }[mo.depth] || 5;
       return `[Mode: Deep research, depth: ${mo.depth || 'standard'}]\nTopic: ${text}\n1. Write ${n} research questions that together cover the topic.\n2. Launch ${n} subagents in parallel (the Agent tool, all in one message); each researches one question with WebSearch and WebFetch and returns facts with sources and dates.\n3. Compare the results, explain contradictions, judge source reliability and freshness.\n4. Save the report to ${RESEARCH_FOLDER}/${today()}-${slugify(text).slice(0, 40)}.md (frontmatter: title, type: research, created, tags; sections: Findings, Details, Sources with links).\n5. Reply with a short summary and the report path.\nIf a deep-research skill is available, use it.`;
     }
-    case 'swarm':
-      return `[Mode: Agent swarm, ${mo.agents} parallel subagents]\nTask: ${text}\nSplit the task into ${mo.agents} independent parts that touch disjoint files. Launch ${mo.agents} subagents at once (one message, several Agent tool calls), each with a full description of its part and acceptance criteria. Then integrate the results, run verification (build, tests, preview) and resolve conflicts. If the superpowers:dispatching-parallel-agents skill is available, use it. Update PROJECT.md and the memory.`;
     default:
       return text;
   }
@@ -1002,7 +1022,8 @@ export function send(projectId, key, body) {
   const text = String(body.text || '').trim();
   const mo = body.modeOptions || {};
   if (mode === 'loop' && !String(mo.goal || '').trim()) throw httpError(400, 'A loop needs a goal');
-  if (mode !== 'loop' && !text) throw httpError(400, 'Write a message');
+  const multi = mode === 'chat' && (body.options && 'route' in body.options ? body.options.route : s.options.route) === 'multi';
+  if (mode !== 'loop' && !text && !multi) throw httpError(400, 'Write a message');
   if (s.status === 'running' || s.status === 'permission' || s.status === 'waiting') {
     if (mode !== 'chat') throw httpError(409, s.status === 'waiting' ? 'The chat is waiting for a usage limit to reset. Resume or cancel the wait first.' : 'The AI is still working. Wait or stop it.');
     const it = addItem(s, { kind: 'user', text, mode, queued: true });
@@ -1020,7 +1041,13 @@ export function send(projectId, key, body) {
   else if (s.options.permissionMode === 'plan' && body.options?.permissionMode !== 'plan') {
     s.options.permissionMode = getProject(projectId).config.defaults.permissionMode || 'acceptEdits';
   }
-  if (s.title === 'New chat' || s.title === 'Nowa rozmowa') s.title = (mode === 'loop' ? mo.goal : text).replace(/\s+/g, ' ').slice(0, 70);
+  if (s.title === 'New chat' || s.title === 'Nowa rozmowa') s.title = (mode === 'loop' ? mo.goal : text || 'Multi: PROJECT.md tasks').replace(/\s+/g, ' ').slice(0, 70);
+  if (multi) {
+    addItem(s, { kind: 'user', text: text || 'Work on the open tasks from PROJECT.md.', mode: 'chat' });
+    planMulti(s, text).catch(() => {});
+    persistIndex(getProject(projectId));
+    return meta(s);
+  }
   if (mode === 'loop') {
     s.loop = { active: true, goal: String(mo.goal).trim(), doneWhen: String(mo.doneWhen || 'the goal is reached and verified').trim(), max: Math.min(Math.max(Number(mo.max) || 10, 1), 100), iter: 1 };
   } else s.loop = null;
@@ -1103,33 +1130,100 @@ export function repick(projectId, key) {
   return meta(s);
 }
 
-// Swarm across processes: one session per task, running in parallel.
-export function startSwarm(projectId, body) {
-  const p = getProject(projectId);
-  let tasks = String(body.tasks || '')
-    .split(/\r?\n/)
-    .map((t) => t.trim().replace(/^[-*]\s*(\[.\]\s*)?/, ''))
-    .filter(Boolean);
-  if (!tasks.length && body.fromPlan) {
-    const plan = parsePlan(readText(join(p.dir, 'PROJECT.md')));
-    tasks = [...plan.goals.flatMap((g) => g.tasks), ...plan.tasks].filter((t) => t.status === 'todo').map((t) => t.text);
+// ---------- Multi: the orchestrator splits a task into parallel lanes, one model each ----------
+
+function todoTasks(p) {
+  const plan = parsePlan(readText(join(p.dir, 'PROJECT.md')));
+  return [...plan.goals.flatMap((g) => g.tasks), ...plan.tasks].filter((t) => t.status === 'todo').map((t) => t.text).slice(0, MAX_PARTS);
+}
+
+// Plans the parts of a Multi message and shows them as a card in the chat. YOLO starts them right away.
+// An empty message works on the open PROJECT.md tasks; the orchestrator then only assigns the models.
+async function planMulti(s, text) {
+  const p = getProject(s.projectId);
+  const models = p.config.models || [];
+  const providers = listProviders();
+  const fallback = projectDefault(p.config) || entryOf(s.options);
+  s.status = 'running';
+  broadcast({ t: 'transient', key: s.key, text: 'Splitting the task into parts…' });
+  emitMeta(s);
+  let parts = [];
+  try {
+    const entry = orchestratorEntry(getSettings(), providers, models);
+    const ask = (prompt) => askOrchestrator(prompt, { projectId: s.projectId, entry });
+    const modelsText = describeModels(models, providers);
+    if (text) parts = await planParts(text, models, { ask, fallback, modelsText });
+    else {
+      const tasks = todoTasks(p);
+      if (!tasks.length) throw new Error('PROJECT.md has no open tasks; write what to do');
+      if (models.length < 2) parts = tasks.map((task) => ({ task, ...fallback, why: 'only model in the project' }));
+      else {
+        const list = tasks.map((t, i) => `${i + 1}. ${t}`).join('\n');
+        parts = validateParts(await ask(splitPrompt(`Use exactly these tasks as the parts, one part each, in this order, and only choose the models:\n${list}`, modelsText, tasks.length)), models, fallback);
+        // keep the user's task texts even if the orchestrator rephrased them
+        parts = tasks.map((task, i) => ({ ...(parts[i] || { ...fallback, why: '' }), task }));
+      }
+    }
+    if (!parts.length) throw new Error('it gave no usable parts');
+  } catch (e) {
+    s.status = 'idle';
+    addItem(s, { kind: 'note', tone: 'warn', text: `Multi could not split this task (${String(e.message || e).slice(0, 200)}).` });
+    emitMeta(s);
+    return;
   }
-  tasks = tasks.slice(0, Math.min(Number(body.max) || 4, 8));
-  if (!tasks.length) throw httpError(400, 'No tasks for the swarm');
-  const group = randomUUID();
-  const list = tasks.map((t, i) => `${i + 1}. ${t}`).join('\n');
-  return tasks.map((task, i) => {
+  s.status = 'idle';
+  const item = addItem(s, { kind: 'multi-plan', parts, task: text, status: 'pending' });
+  emitMeta(s);
+  if (isYolo(s)) runPlanItem(s, item, parts);
+}
+
+// Starts one chat per part, as one group in the chats list. Each lane runs on its part's model.
+export function startLanes(projectId, parts, { group = randomUUID(), parent = null, whole = '' } = {}) {
+  const p = getProject(projectId);
+  return parts.map((part, i) => {
     const s = loadOrCreate(projectId, null);
     s.group = group;
     s.lane = i + 1;
-    s.title = `Swarm ${i + 1}/${tasks.length}: ${task}`.slice(0, 70);
-    if (body.options) s.options = { ...s.options, ...body.options };
-    const prompt = `[Mode: Process swarm, agent ${i + 1} of ${tasks.length}]\nYour task: ${task}\nThe other agents work in parallel on:\n${list}\nWork only on your task and the files it needs; do not edit files the others work on. In PROJECT.md change only the status of your own task. At the end verify the result, write a memory note and describe briefly what you did.${body.text ? `\nShared guidance: ${body.text}` : ''}`;
-    addItem(s, { kind: 'user', text: prompt, mode: 'swarm', shown: task });
-    startTurn(s, prompt, task);
+    s.parent = parent?.key || null;
+    s.title = `Multi ${i + 1}/${parts.length}: ${part.task}`.replace(/\s+/g, ' ').slice(0, 70);
+    s.options = { ...s.options, ...(parent ? parent.options : {}), provider: part.provider, model: part.model, route: null };
+    const prompt = lanePrompt(i, parts, whole);
+    addItem(s, { kind: 'user', text: prompt, mode: 'multi', shown: part.task });
+    startTurn(s, prompt, part.task);
     persistIndex(p);
     return meta(s);
   });
+}
+
+function runPlanItem(s, item, parts) {
+  const lanes = startLanes(s.projectId, parts, { parent: s, whole: item.task || '' });
+  updateItem(s, { ...item, parts, status: 'started', lanes: lanes.map((l) => l.key) });
+  persistIndex(getProject(s.projectId));
+  return lanes;
+}
+
+function planItem(s, itemId) {
+  const item = getTranscript(s.projectId, s.key).find((x) => x.id === itemId && x.kind === 'multi-plan');
+  if (!item) throw httpError(404, 'No such Multi plan');
+  if (item.status !== 'pending') throw httpError(409, `This plan was already ${item.status}`);
+  return item;
+}
+
+// Run: the user confirmed the (possibly edited) parts.
+export function runMulti(projectId, key, body = {}) {
+  const s = loadOrCreate(projectId, key);
+  const item = planItem(s, body.itemId);
+  const p = getProject(projectId);
+  const parts = validateParts({ parts: Array.isArray(body.parts) ? body.parts : item.parts }, p.config.models || [], projectDefault(p.config) || entryOf(s.options));
+  if (!parts.length) throw httpError(400, 'The plan has no parts with a task');
+  return runPlanItem(s, item, parts);
+}
+
+export function cancelMulti(projectId, key, body = {}) {
+  const s = loadOrCreate(projectId, key);
+  const item = planItem(s, body.itemId);
+  updateItem(s, { ...item, status: 'cancelled' });
+  return { ok: true };
 }
 
 // YOLO: allow without asking, keep "always" rules so the CLI stops asking for the same thing in this session.

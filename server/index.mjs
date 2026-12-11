@@ -6,7 +6,7 @@ import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, execFile } from 'node:child_process';
 import { WebSocketServer } from 'ws';
-import { HOME, writeJson } from './util.mjs';
+import { HOME, DATA_DIR, writeJson } from './util.mjs';
 import * as projects from './projects.mjs';
 import * as catalog from './catalog.mjs';
 import * as memory from './memory.mjs';
@@ -319,7 +319,8 @@ route('POST', '/api/projects/:id/git/clear', ({ id }) => gitsync.clearConflict(i
 route('GET', '/api/projects/:id/sessions', ({ id }) => sessions.listSessions(id));
 route('GET', '/api/projects/:id/sessions/:key/transcript', ({ id, key }) => sessions.getTranscript(id, key));
 route('POST', '/api/projects/:id/send', ({ id, body }) => sessions.send(id, body.key || null, body));
-route('POST', '/api/projects/:id/swarm', ({ id, body }) => sessions.startSwarm(id, body));
+route('POST', '/api/projects/:id/sessions/:key/multi/run', ({ id, key, body }) => sessions.runMulti(id, key, body));
+route('POST', '/api/projects/:id/sessions/:key/multi/cancel', ({ id, key, body }) => sessions.cancelMulti(id, key, body));
 route('POST', '/api/projects/:id/sessions/:key/permission', ({ id, key, body }) => (sessions.answerPermission(id, key, body.reqId, body), { ok: true }));
 route('POST', '/api/projects/:id/sessions/:key/interrupt', ({ id, key }) => (sessions.interrupt(id, key), { ok: true }));
 route('POST', '/api/projects/:id/sessions/:key/send-queued', ({ id, key, body }) => (sessions.sendQueuedNow(id, key, body.itemId), { ok: true }));
@@ -652,6 +653,8 @@ export async function startServer({ port = Number(process.env.MINDBASE_PORT || 4
     PORT = await listenOn(0);
   }
   URL_BASE = `http://127.0.0.1:${PORT}`;
+  // Lets scripts (the unpacked-build hook) ask this server whether chats are running.
+  try { writeJson(join(DATA_DIR, 'server.json'), { port: PORT, pid: process.pid, exe: process.execPath }); } catch {}
   providers.setBridgeBase(URL_BASE);
   ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
   ALLOWED_ORIGINS = new Set([URL_BASE, `http://localhost:${PORT}`, 'http://127.0.0.1:5173', 'http://localhost:5173']);
