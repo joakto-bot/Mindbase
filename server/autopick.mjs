@@ -1,7 +1,7 @@
 // Auto-pick: before a task starts, a fast model chooses which library skills and installed plugins the task needs.
 // The session then loads only those, so Claude has the right tools and pays no tokens for the rest.
 import { listSkills, listPlugins } from './catalog.mjs';
-import { runClaude } from './util.mjs';
+import { runClaude, parseJsonAnswer } from './util.mjs';
 import { trackJson } from './usage.mjs';
 
 const MAX_SKILLS = 8;
@@ -50,19 +50,6 @@ Reply with only one JSON object, no prose, no code fence:
 {"skills": ["skill id", ...], "plugins": ["plugin id", ...], "why": "one short sentence"}`;
 }
 
-function parseAnswer(out) {
-  let text = out;
-  try {
-    const j = JSON.parse(out);
-    text = j.result ?? j.text ?? out;
-  } catch {
-    // plain text output
-  }
-  const m = /\{[\s\S]*\}/.exec(String(text));
-  if (!m) throw new Error('The picker gave no JSON');
-  return JSON.parse(m[0]);
-}
-
 // Returns { skills: [folder], plugins: [id], why, at }.
 export async function pickForTask(task, projectInfo = '', { projectId = null } = {}) {
   const c = candidates();
@@ -72,7 +59,7 @@ export async function pickForTask(task, projectInfo = '', { projectId = null } =
     timeoutMs: 90000,
   });
   trackJson(out, { source: 'autopick', projectId });
-  const a = parseAnswer(out);
+  const a = parseJsonAnswer(out);
   const okSkills = new Set(c.skills.map((s) => s.id));
   const okPlugins = new Set(c.plugins.map((p) => p.id));
   return {

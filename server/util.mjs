@@ -83,9 +83,9 @@ export function slugify(s) {
 }
 
 // Run the claude CLI to completion; resolves with stdout text. Used for short, non-interactive jobs.
-export function runClaude(args, { cwd = HOME, input, timeoutMs = 180000 } = {}) {
+export function runClaude(args, { cwd = HOME, input, timeoutMs = 180000, env = process.env } = {}) {
   return new Promise((resolve, reject) => {
-    const p = spawn('claude', args, { cwd, windowsHide: true });
+    const p = spawn('claude', args, { cwd, env, windowsHide: true });
     let out = '';
     let err = '';
     const timer = setTimeout(() => {
@@ -106,6 +106,20 @@ export function runClaude(args, { cwd = HOME, input, timeoutMs = 180000 } = {}) 
     if (input !== undefined) p.stdin.end(input);
     else p.stdin.end();
   });
+}
+
+// The JSON object in a model's answer: reads the CLI's --output-format json envelope, then the first {...} in the text.
+export function parseJsonAnswer(out) {
+  let text = out;
+  try {
+    const j = JSON.parse(out);
+    text = j.result ?? j.text ?? out;
+  } catch {
+    // plain text output
+  }
+  const m = /\{[\s\S]*\}/.exec(String(text));
+  if (!m) throw new Error('The answer had no JSON');
+  return JSON.parse(m[0]);
 }
 
 export function ensureDir(d) {

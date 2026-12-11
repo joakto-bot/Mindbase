@@ -316,7 +316,7 @@ export function translate(kind, lines) {
 }
 
 // One-shot answer, used by the provider test. Resolves { ok, text, model }.
-export function askOnce(kind, { model, cwd, prompt, env }) {
+export function askOnce(kind, { model, cwd, prompt, env, maxChars = 400 }) {
   return new Promise((resolve) => {
     let text = '';
     let run = null;
@@ -325,7 +325,7 @@ export function askOnce(kind, { model, cwd, prompt, env }) {
       if (e.t === 'text') text += `${e.text}\n`;
       if (e.t === 'done') {
         clearTimeout(timer);
-        resolve({ ok: !e.isError && !!text.trim(), model: e.model, text: (e.isError ? e.error : text.trim()).slice(0, 400) || 'No answer' });
+        resolve({ ok: !e.isError && !!text.trim(), model: e.model, text: (e.isError ? e.error : text.trim()).slice(0, maxChars) || 'No answer' });
       }
     })
       .then((r) => (run = r))

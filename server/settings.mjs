@@ -26,6 +26,8 @@ export const DEFAULTS = {
   'failover.context': 'full',
   'failover.switchAt': 0.95,
   'failover.wait': true,
+  // Model that routes Auto chats and splits Multi tasks (server/router.mjs). null = the strongest available one.
+  'models.orchestrator': null, // { provider, model }
 };
 
 export function getSettings() {

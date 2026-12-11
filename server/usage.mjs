@@ -51,8 +51,8 @@ export function recordUsage({ projectId = null, session = null, source = 'chat',
 }
 
 // Records the usage of a background helper call from its JSON output.
-export function trackJson(out, { source, projectId = null }) {
-  recordUsage({ projectId, source, provider: 'subscription', models: modelsFromJson(out) });
+export function trackJson(out, { source, projectId = null, provider = 'subscription' }) {
+  recordUsage({ projectId, source, provider, models: modelsFromJson(out) });
 }
 
 export function readUsage(file = USAGE_FILE) {

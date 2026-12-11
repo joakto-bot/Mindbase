@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt } from './router.mjs';
+import { parseJsonAnswer } from './util.mjs';
+
+const PM = [{ provider: 'subscription', model: 'opus' }, { provider: 'subscription', model: 'haiku' }, { provider: 'or1', model: 'qwen/qwen3-coder:free' }];
+
+test('validatePick accepts a project model', () => {
+  assert.deepEqual(validatePick({ provider: 'or1', model: 'qwen/qwen3-coder:free', why: 'cheap' }, PM), { provider: 'or1', model: 'qwen/qwen3-coder:free', why: 'cheap' });
+});
+test('validatePick rejects models outside the project', () => {
+  assert.equal(validatePick({ provider: 'subscription', model: 'sonnet' }, PM), null);
+  assert.equal(validatePick('nonsense', PM), null);
+  assert.equal(validatePick(null, PM), null);
+});
+test('validatePick treats a missing provider as subscription', () => {
+  assert.equal(validatePick({ model: 'haiku' }, PM).provider, 'subscription');
+});
+test('validateParts replaces bad models with the fallback and caps at 8', () => {
+  const parts = Array.from({ length: 10 }, (_, i) => ({ task: `t${i}`, provider: 'x', model: 'y' }));
+  const out = validateParts({ parts }, PM, PM[0]);
+  assert.equal(out.length, 8);
+  assert.deepEqual([out[0].provider, out[0].model], ['subscription', 'opus']);
+});
+test('validateParts drops empty tasks and returns [] for junk', () => {
+  assert.deepEqual(validateParts({ parts: [{ task: '  ' }] }, PM, PM[0]), []);
+  assert.deepEqual(validateParts('x', PM, PM[0]), []);
+});
+test('strongestEntry prefers opus on the subscription', () => {
+  assert.deepEqual(strongestEntry([{ id: 'subscription', kind: 'subscription' }], PM), { provider: 'subscription', model: 'opus' });
+  assert.deepEqual(strongestEntry([{ id: 'or1', kind: 'openrouter' }], [PM[2]]), PM[2]);
+  assert.equal(strongestEntry([], []), null);
+});
+test('orchestratorEntry falls back when the saved provider is gone', () => {
+  const s = { 'models.orchestrator': { provider: 'gone', model: 'm' } };
+  assert.deepEqual(orchestratorEntry(s, [{ id: 'subscription', kind: 'subscription' }], PM), { provider: 'subscription', model: 'opus' });
+});
+test('orchestratorEntry keeps a saved entry whose provider exists', () => {
+  const s = { 'models.orchestrator': { provider: 'or1', model: 'm' } };
+  assert.deepEqual(orchestratorEntry(s, [{ id: 'or1', kind: 'openrouter' }], PM), { provider: 'or1', model: 'm' });
+});
+test('parseJsonAnswer reads the CLI json envelope and bare JSON in prose', () => {
+  assert.deepEqual(parseJsonAnswer(JSON.stringify({ result: 'ok {"model":"haiku"} done' })), { model: 'haiku' });
+  assert.throws(() => parseJsonAnswer('no json here'));
+});
+test('prompts name every project model and ask for JSON only', () => {
+  const text = describeModels(PM, [{ id: 'subscription', kind: 'subscription', name: 'Claude' }, { id: 'or1', kind: 'openrouter', name: 'OpenRouter' }]);
+  assert.match(text, /subscription\/opus/);
+  assert.match(text, /or1\/qwen\/qwen3-coder:free.*free/);
+  assert.match(routePrompt('fix a typo', text, PM[0]), /"provider"/);
+  assert.match(splitPrompt('build it', text), /"parts"/);
+});
