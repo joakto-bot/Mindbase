@@ -66,7 +66,8 @@ function reducer(state, a) {
       const transient = { ...state.transient };
       delete transient[a.key];
       if (!cur) return { ...state, drafts, transient, early: { ...state.early, [a.key]: [...(state.early[a.key] || []), a.item] } };
-      if (cur.some((x) => x.id === a.item.id)) return state;
+      // the same id again is an update of that item (a Multi plan that was started or cancelled)
+      if (cur.some((x) => x.id === a.item.id)) return a.update ? { ...state, transcripts: { ...state.transcripts, [a.key]: cur.map((x) => (x.id === a.item.id ? a.item : x)) } } : state;
       return { ...state, drafts, transient, transcripts: { ...state.transcripts, [a.key]: [...cur, a.item] } };
     }
     case 'delta': {
@@ -137,7 +138,7 @@ export function StoreProvider({ children }) {
     });
     return onServerEvent((m) => {
       if (m.t === 'session') dispatch({ type: 'session', session: m.session });
-      else if (m.t === 'item') dispatch({ type: 'item', key: m.key, item: m.item });
+      else if (m.t === 'item') dispatch({ type: 'item', key: m.key, item: m.item, update: !!m.update });
       else if (m.t === 'delta') dispatch({ type: 'delta', ...m });
       else if (m.t === 'transient') dispatch({ type: 'transient', key: m.key, text: m.text });
       else if (m.t === 'limits') dispatch({ type: 'limits', limits: m.limits });

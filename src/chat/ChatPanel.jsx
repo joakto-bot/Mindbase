@@ -9,6 +9,7 @@ import { I, IconBtn, useContextMenu, timeAgo } from '../workbench/parts.jsx';
 import { Markdown, EFFORTS, PERMS, fmtTokens } from '../components/ui.jsx';
 import { ModelPicker, useProviders } from '../components/Models.jsx';
 import { modelLabel } from '../components/ProjectModels.jsx';
+import { modelMenuSections } from '../lib/modelMenu.mjs';
 import { useExtensionModes, ModeFields, defaultsFor } from './extModes.jsx';
 
 export const MODES = [
@@ -16,10 +17,10 @@ export const MODES = [
   { id: 'plan', label: 'Plan', icon: 'checklist', text: 'Claude only reads and plans. Nothing changes until you approve the plan.' },
   { id: 'loop', label: 'Loop', icon: 'sync', text: 'Claude works on its own, iteration after iteration, until the done condition is met or the limit is reached.' },
   { id: 'research', label: 'Deep Research', icon: 'globe', text: 'Parallel web research by subagents; a sourced report is saved to research/.' },
-  { id: 'swarm', label: 'Swarm', icon: 'organization', text: 'Several agents at once: subagents in one session, or separate processes with their own tasks.' },
 ];
-const MODE_LABEL = Object.fromEntries(MODES.map((m) => [m.id, m.label]));
-// loop and swarm work on PROJECT.md, so Quick Chat offers only these
+// "swarm" stays for old chats; Multi (in the model menu) replaced it
+const MODE_LABEL = { ...Object.fromEntries(MODES.map((m) => [m.id, m.label])), swarm: 'Swarm', multi: 'Multi' };
+// loop works on PROJECT.md, so Quick Chat offers only these
 const QUICK_MODES = new Set(['chat', 'plan', 'research']);
 
 const baseName = (p) => String(p || '').split(/[\\/]/).pop();
@@ -29,6 +30,35 @@ const shortPath = (p, dir) => {
   if (d && s.toLowerCase().startsWith(`${d.toLowerCase()}/`)) s = s.slice(d.length + 1);
   return s;
 };
+
+const shortLabel = (e, providers) => modelLabel(e, providers).split(' · ')[0];
+
+// The model pill: "Auto" (or "Auto · Sonnet" after a pick), "Multi", or the model name.
+function pillLabel(opts, session, providers) {
+  if (opts.route === 'auto') return session?.autoPick ? `Auto · ${shortLabel(session.autoPick, providers)}` : 'Auto';
+  if (opts.route === 'multi') return 'Multi';
+  return opts.model ? shortLabel({ provider: opts.provider, model: opts.model }, providers) : 'default';
+}
+
+// The chat's model menu: Auto, Multi, then the project's models by provider. onPick(patch) gets
+// { route } or { provider, model, route: null }.
+function modelMenuItems({ project, providers, opts, onPick, onOther, onEdit }) {
+  const route = opts.route || null;
+  const cur = { provider: opts.provider || 'subscription', model: opts.model };
+  return [
+    { label: 'Auto', checked: route === 'auto', run: () => onPick({ route: 'auto' }) },
+    { label: 'Multi', checked: route === 'multi', run: () => onPick({ route: 'multi' }) },
+    ...modelMenuSections(project.config.models || [], providers).flatMap((sec) => [
+      '-',
+      { header: true, label: sec.provider.name },
+      // a pick here leaves Auto/Multi
+      ...sec.models.map((m) => ({ label: m.label, checked: !route && m.provider === cur.provider && m.model === cur.model, run: () => onPick({ provider: m.provider, model: m.model, route: null }) })),
+    ]),
+    '-',
+    { label: 'Other Model…', run: onOther },
+    ...(project.kind === 'quick' ? [] : [{ label: 'Edit Project Models…', run: onEdit }]),
+  ];
+}
 
 export default function ChatPanel({ project, where = 'aux', tab }) {
   const { state, dispatch, toast } = useStore();
@@ -107,7 +137,7 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
         {!inEditor && <IconBtn icon="link-external" title="Open in Editor" disabled={!session} onClick={openInEditor} />}
         <IconBtn icon="ellipsis" title="More Actions" onClick={moreMenu} />
       </div>
-      <Transcript project={project} session={session} items={key ? state.transcripts[key] : []} draft={key ? state.drafts[key] : null} transient={key ? state.transient[key] : null} />
+      <Transcript project={project} session={session} onSession={setKey} items={key ? state.transcripts[key] : []} draft={key ? state.drafts[key] : null} transient={key ? state.transient[key] : null} />
       <Composer project={project} session={session} onSession={setKey} slash={session?.slashCommands?.length ? session.slashCommands : list.find((s) => s.slashCommands?.length)?.slashCommands || []} where={where} />
       {menuEl}
     </div>
@@ -334,6 +364,18 @@ function renderItems(items, parent, ctx) {
       );
     } else if (it.kind === 'checkpoint') {
       out.push(<CheckpointLine key={it.id} item={it} />);
+    } else if (it.kind === 'note' && it.route) {
+      out.push(
+        <button key={it.id} className="cc-route" title="Auto chose this model. Click to choose another one for the next messages." onClick={(e) => ctx.routeMenu?.(e)}>
+          <I name="sparkle" />
+          <span>
+            Auto → <b>{shortLabel(it.route, ctx.providers)}</b>
+            {it.route.why ? ` · ${it.route.why}` : ''}
+          </span>
+        </button>,
+      );
+    } else if (it.kind === 'multi-plan') {
+      out.push(<MultiPlanCard key={it.id} item={it} ctx={ctx} />);
     } else if (it.kind === 'note' && it.pick) {
       out.push(
         <div key={it.id} className="cc-pick">
@@ -369,6 +411,86 @@ function renderItems(items, parent, ctx) {
   return out;
 }
 
+// A Multi plan: the parts the orchestrator proposed, each with its model. Run starts one chat per part.
+function MultiPlanCard({ item, ctx }) {
+  const { toast } = useStore();
+  const [parts, setParts] = useState(item.parts || []);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setParts(item.parts || []), [item]);
+  const { project, session } = ctx;
+  const models = project.config.models || [];
+  const pending = item.status === 'pending';
+  const keyOf = (m) => `${m.provider || 'subscription'}\u0000${m.model}`;
+  const set = (i, patch) => setParts((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const act = async (what) => {
+    setBusy(true);
+    try {
+      const r = await api.post(`/api/projects/${project.id}/sessions/${session.key}/multi/${what}`, { itemId: item.id, parts });
+      if (what === 'run' && r?.length) toast(`Started ${r.length} lanes. They are grouped in the chats list.`, 'info');
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const lane = (k) => ctx.lanes.find((x) => x.key === k);
+  return (
+    <div className={`cc-multi ${item.status}`}>
+      <div className="cc-multi-head">
+        <I name="organization" /> Multi · {parts.length} {parts.length === 1 ? 'part' : 'parts'}
+        <span className="cc-multi-status">{pending ? 'waiting for Run' : item.status === 'started' ? 'started' : 'cancelled'}</span>
+      </div>
+      <ol className="cc-multi-parts">
+        {parts.map((p, i) => (
+          <li key={i}>
+            {pending ? (
+              <>
+                <textarea className="textarea" rows={2} value={p.task} aria-label={`Part ${i + 1} task`} onChange={(e) => set(i, { task: e.target.value })} />
+                <select
+                  className="input"
+                  aria-label={`Part ${i + 1} model`}
+                  value={keyOf(p)}
+                  onChange={(e) => {
+                    const m = models.find((x) => keyOf(x) === e.target.value);
+                    if (m) set(i, { provider: m.provider || 'subscription', model: m.model });
+                  }}
+                >
+                  {models.map((m) => (
+                    <option key={keyOf(m)} value={keyOf(m)}>
+                      {modelLabel(m, ctx.providers)}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <div className="cc-multi-row">
+                <span className="cc-multi-task">{p.task}</span>
+                <span className="cc-multi-model">{shortLabel(p, ctx.providers)}</span>
+                {item.lanes?.[i] && (
+                  <button className="btn small ghost" onClick={() => ctx.openChat?.(item.lanes[i])} title={lane(item.lanes[i])?.title || 'Open this lane'}>
+                    <I name="link-external" /> Open{lane(item.lanes[i])?.status === 'running' ? ' · working' : ''}
+                  </button>
+                )}
+              </div>
+            )}
+            {p.why && <small className="muted">{p.why}</small>}
+          </li>
+        ))}
+      </ol>
+      {pending && (
+        <div className="cc-multi-actions">
+          <button className="btn small" disabled={busy || !parts.some((p) => p.task.trim())} onClick={() => act('run')}>
+            <I name="play" /> Run
+          </button>
+          <button className="btn small ghost" disabled={busy} onClick={() => act('cancel')}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // A checkpoint: the project files as they were before this turn. Restoring shows what will change first.
 function CheckpointLine({ item }) {
   const { toast } = useStore();
@@ -402,9 +524,11 @@ function CheckpointLine({ item }) {
   );
 }
 
-function Transcript({ project, session, items = [], draft, transient }) {
+function Transcript({ project, session, onSession, items = [], draft, transient }) {
   const { state, toast } = useStore();
   const wb = useWB();
+  const { data: providers } = useProviders();
+  const [openMenu, menuEl] = useContextMenu();
   const ref = useRef(null);
   const stick = useRef(true);
   const ctx = useMemo(() => {
@@ -418,8 +542,36 @@ function Transcript({ project, session, items = [], draft, transient }) {
       }
     }
     const sendNow = (itemId) => api.post(`/api/projects/${project.id}/sessions/${session.key}/send-queued`, { itemId }).catch((e) => toast(e.message, 'error'));
-    return { results, childrenOf, dir: project.dir, showThinking: state.settings['chat.showThinking'] !== false, expand: !!state.settings['chat.expandToolOutput'], queue: session?.queue || [], sendNow: session?.status === 'waiting' ? null : sendNow };
-  }, [items, project.dir, project.id, state.settings, session?.queue, session?.key, session?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+    // the Auto line opens the model menu; a pick there applies from the next message on
+    const routeMenu = (e) =>
+      session &&
+      openMenu(
+        e,
+        modelMenuItems({
+          project,
+          providers: providers?.providers,
+          opts: session.options || {},
+          onPick: (patch) => api.put(`/api/projects/${project.id}/sessions/${session.key}`, { options: { ...session.options, ...patch } }).catch((er) => toast(er.message, 'error')),
+          onOther: () => wb.openEditor('settings', { section: 'models' }),
+          onEdit: () => wb.openEditor('settings', { section: 'project' }),
+        }),
+      );
+    return {
+      results,
+      childrenOf,
+      dir: project.dir,
+      showThinking: state.settings['chat.showThinking'] !== false,
+      expand: !!state.settings['chat.expandToolOutput'],
+      queue: session?.queue || [],
+      sendNow: session?.status === 'waiting' ? null : sendNow,
+      routeMenu,
+      providers: providers?.providers,
+      project,
+      session,
+      openChat: onSession,
+      lanes: state.sessions[project.id] || [],
+    };
+  }, [items, project, state.settings, state.sessions, session, providers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = ref.current;
@@ -524,6 +676,7 @@ function Transcript({ project, session, items = [], draft, transient }) {
         ))}
         {session.status === 'waiting' && session.waiting && <WaitingCard project={project} session={session} />}
       </div>
+      {menuEl}
     </div>
   );
 }
@@ -712,7 +865,6 @@ function Composer({ project, session, slash, onSession, where }) {
   const [attach, setAttach] = useState([]);
   const [loop, setLoop] = useState({ goal: '', doneWhen: '', max: 10 });
   const [research, setResearch] = useState({ depth: 'standard' });
-  const [swarm, setSwarm] = useState({ agents: 3, strategy: 'subagents', tasks: '', fromPlan: true });
   const extModes = useExtensionModes(project);
   const extMode = extModes.find((m) => m.id === mode);
   const [extValues, setExtValues] = useState({});
@@ -733,6 +885,9 @@ function Composer({ project, session, slash, onSession, where }) {
     const o = session?.options;
     if (o?.provider && (o.provider !== opts.provider || o.model !== opts.model)) setOpts((x) => ({ ...x, provider: o.provider, model: o.model }));
   }, [session?.options?.provider, session?.options?.model]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (session && (session.options?.route || null) !== (opts.route || null)) setOpts((x) => ({ ...x, route: session.options?.route || null }));
+  }, [session?.options?.route]); // eslint-disable-line react-hooks/exhaustive-deps
   // the server can change the mode too (leaving plan mode, YOLO from a permission card)
   useEffect(() => {
     const m = session?.options?.permissionMode;
@@ -800,15 +955,9 @@ function Composer({ project, session, slash, onSession, where }) {
     setBusy(true);
     try {
       const refs = attach.length ? `\n\nFiles I am referring to (read them as needed):\n${attach.map((f) => `- ${f}`).join('\n')}` : '';
-      if (mode === 'swarm' && swarm.strategy === 'processes') {
-        const lanes = await api.post(`/api/projects/${project.id}/swarm`, { text: text + refs, tasks: swarm.tasks, fromPlan: swarm.fromPlan && !swarm.tasks.trim(), max: swarm.agents, options: opts });
-        onSession(lanes[0]?.key || null);
-        wb.revealView('chats');
-      } else {
-        const modeOptions = mode === 'loop' ? loop : mode === 'research' ? research : mode === 'swarm' ? { agents: Number(swarm.agents) || 3 } : extMode ? extVals : {};
-        const m = await api.post(`/api/projects/${project.id}/send`, { key: session?.key, text: text.trim() ? text + refs : refs.trim(), mode, modeOptions, options: opts });
-        if (!session || session.key !== m.key) onSession(m.key);
-      }
+      const modeOptions = mode === 'loop' ? loop : mode === 'research' ? research : extMode ? extVals : {};
+      const m = await api.post(`/api/projects/${project.id}/send`, { key: session?.key, text: text.trim() ? text + refs : refs.trim(), mode, modeOptions, options: opts });
+      if (!session || session.key !== m.key) onSession(m.key);
       setText('');
       setAttach([]);
       if (mode !== 'chat') setMode('chat');
@@ -855,7 +1004,8 @@ function Composer({ project, session, slash, onSession, where }) {
 
   const interrupt = () => api.post(`/api/projects/${project.id}/sessions/${session.key}/interrupt`).catch((e) => toast(e.message, 'error'));
   const stopLoop = () => api.post(`/api/projects/${project.id}/sessions/${session.key}/stop-loop`).catch((e) => toast(e.message, 'error'));
-  const canSend = mode === 'loop' ? !!loop.goal.trim() : mode === 'swarm' && swarm.strategy === 'processes' ? !!(swarm.tasks.trim() || swarm.fromPlan) : !!(text.trim() || attach.length);
+  // Multi with an empty message works on the open PROJECT.md tasks
+  const canSend = mode === 'loop' ? !!loop.goal.trim() : !!(text.trim() || attach.length) || (opts.route === 'multi' && mode === 'chat' && project.kind !== 'quick');
 
   const perm = PERMS.find((p) => p.id === opts.permissionMode) || PERMS[1];
   const effort = EFFORTS.find((x) => x.id === opts.effort);
@@ -869,15 +1019,8 @@ function Composer({ project, session, slash, onSession, where }) {
       PERMS.map((p) => ({ label: p.label, checked: p.id === opts.permissionMode, run: () => saveOpts({ ...opts, permissionMode: p.id }) })),
     );
   const pickModel = (e) => {
-    const list = project.config.models || [];
-    if (!list.length) return setShowModel(!showModel);
-    const cur = { provider: opts.provider || 'subscription', model: opts.model };
-    openMenu(e, [
-      ...list.map((m) => ({ label: modelLabel(m, providers?.providers), checked: (m.provider || 'subscription') === cur.provider && m.model === cur.model, run: () => saveOpts({ ...opts, provider: m.provider || 'subscription', model: m.model }) })),
-      '-',
-      { label: 'Other Model…', run: () => setShowModel(true) },
-      ...(project.kind === 'quick' ? [] : [{ label: 'Edit Project Models…', run: () => wb.openEditor('settings', { section: 'project' }) }]),
-    ]);
+    if (!(project.config.models || []).length) return setShowModel(!showModel);
+    openMenu(e, modelMenuItems({ project, providers: providers?.providers, opts, onPick: (patch) => saveOpts({ ...opts, ...patch }), onOther: () => setShowModel(true), onEdit: () => wb.openEditor('settings', { section: 'project' }) }));
   };
   const pickEffort = (e) =>
     openMenu(
@@ -968,37 +1111,11 @@ function Composer({ project, session, slash, onSession, where }) {
               </div>
             </div>
           )}
-          {mode === 'swarm' && (
-            <>
-              <div className="field wide">
-                <span>Strategy</span>
-                <div className="seg">
-                  <button aria-pressed={swarm.strategy === 'subagents'} onClick={() => setSwarm({ ...swarm, strategy: 'subagents' })}>
-                    Subagents in one session
-                  </button>
-                  <button aria-pressed={swarm.strategy === 'processes'} onClick={() => setSwarm({ ...swarm, strategy: 'processes' })}>
-                    Separate processes
-                  </button>
-                </div>
-                <small className="muted">{swarm.strategy === 'subagents' ? 'One Claude splits the work and integrates the results. Cheaper and conflict-free.' : 'Each agent is its own chat with its own task. Faster, but more tokens and a risk of file conflicts.'}</small>
-              </div>
-              <label className="field">
-                <span>Agents</span>
-                <input className="input" type="number" min={2} max={8} value={swarm.agents} onChange={(e) => setSwarm({ ...swarm, agents: e.target.value })} />
-              </label>
-              {swarm.strategy === 'processes' && (
-                <label className="field wide">
-                  <span>Tasks, one per line (empty: open tasks from PROJECT.md)</span>
-                  <textarea className="textarea" value={swarm.tasks} onChange={(e) => setSwarm({ ...swarm, tasks: e.target.value })} />
-                </label>
-              )}
-            </>
-          )}
         </div>
       )}
       {showModel && (
         <div className="mode-form" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center' }}>
-          <ModelPicker provider={opts.provider} model={opts.model} onChange={(v) => saveOpts({ ...opts, ...v })} />
+          <ModelPicker provider={opts.provider} model={opts.model} onChange={(v) => saveOpts({ ...opts, ...v, route: null })} />
           <button className="btn small ghost" onClick={() => setShowModel(false)}>
             Done
           </button>
@@ -1039,7 +1156,7 @@ function Composer({ project, session, slash, onSession, where }) {
           onKeyDown={onKey}
           onPaste={onPasteImages}
           onBlur={() => setTimeout(() => setPopup(null), 150)}
-          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
+          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe a task to split into parallel parts (empty: the open PROJECT.md tasks)' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
           aria-label="Message the AI"
         />
         <div className="composer-tools">
@@ -1052,7 +1169,7 @@ function Composer({ project, session, slash, onSession, where }) {
           </button>
           <button className="tool-pill" title="Model and provider" onClick={pickModel}>
             <I name="hubot" />
-            <span>{opts.model ? modelLabel({ provider: opts.provider, model: opts.model }, providers?.providers).split(' · ')[0] : 'default'}</span>
+            <span>{pillLabel(opts, session, providers?.providers)}</span>
           </button>
           <button
             className={`tool-pill auto-pick ${opts.autoPick ? 'on' : ''}`}

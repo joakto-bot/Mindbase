@@ -103,6 +103,10 @@ export function Menu({ x, y, items, onClose, minWidth }) {
       {items.map((it, i) =>
         it === '-' ? (
           <hr key={i} />
+        ) : it.header ? (
+          <div key={i} className="menu-header" role="presentation">
+            {it.label}
+          </div>
         ) : (
           <button
             key={i}
