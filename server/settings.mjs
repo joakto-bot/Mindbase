@@ -19,6 +19,13 @@ export const DEFAULTS = {
   disabledExtensions: [],
   'ai.newProjectSet': { plugins: {}, skills: [] },
   recentProjects: [],
+  // When a usage limit runs out (server/failover.mjs): switch to the next entry of the fallback order, carry the
+  // conversation over ('full' transcript or a 'summary'), and wait for the reset when nothing is left.
+  'failover.enabled': true,
+  'failover.queue': [], // [{ provider, model }]
+  'failover.context': 'full',
+  'failover.switchAt': 0.95,
+  'failover.wait': true,
 };
 
 export function getSettings() {

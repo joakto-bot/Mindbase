@@ -354,6 +354,23 @@
   color: var(--wb-muted);
   font-size: 12px;
 }
+.trow.tgroup {
+  height: 20px;
+  margin-top: 4px;
+  cursor: default;
+  color: var(--wb-faint);
+  font-size: 11.5px;
+}
+.trow.tgroup:hover {
+  background: none;
+}
+.trow .space-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 5px 0 3px;
+  border-radius: 50%;
+  flex: none;
+}
 .trow .hover-actions {
   display: none;
 }

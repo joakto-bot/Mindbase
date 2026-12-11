@@ -75,7 +75,7 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
       ...(inEditor ? [] : [{ label: 'Open in Editor', disabled: !session, run: openInEditor }]),
       '-',
       { label: 'Rename...', disabled: !session, run: rename },
-      { label: 'Stop Claude Process', disabled: !session || session.status === 'ended', run: () => api.post(`/api/projects/${project.id}/sessions/${session.key}/close`).catch((er) => toast(er.message, 'error')) },
+      { label: 'Stop AI Process', disabled: !session || session.status === 'ended', run: () => api.post(`/api/projects/${project.id}/sessions/${session.key}/close`).catch((er) => toast(er.message, 'error')) },
       '-',
       { label: 'Session Details', disabled: !session, run: () => toast(sessionDetails(session), 'info', { sticky: true }) },
       { label: 'Models and Providers', run: () => wb.openEditor('settings', { section: 'models' }) },
@@ -101,7 +101,7 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
           <span>{session ? session.title : 'New chat'}</span>
           {list.length > 0 && <I name="chevron-down" style={{ color: 'var(--wb-muted)' }} />}
         </button>
-        {session?.status === 'running' && <span className="dot running" title="Claude is working" />}
+        {session?.status === 'running' && <span className="dot running" title="AI is working" />}
         <IconBtn icon="add" title="New Chat (Ctrl+Alt+N)" onClick={() => setKey(null)} />
         <IconBtn icon="history" title="All Chats" onClick={() => wb.revealView('chats')} />
         {!inEditor && <IconBtn icon="link-external" title="Open in Editor" disabled={!session} onClick={openInEditor} />}
@@ -287,9 +287,14 @@ function renderItems(items, parent, ctx) {
               <I name="sparkle" /> {tag}
             </div>
           )}
-          {it.queued && (
-            <div className="tag" style={{ color: 'var(--wb-muted)' }}>
-              <I name="clock" /> queued, sent after the current turn
+          {it.queued && ctx.queue?.includes(it.id) && (
+            <div className="q-bar">
+              <span className="q-tag">
+                <I name="clock" /> Queued
+              </span>
+              <button className="q-now" title="Stop the current turn and send this message now" onClick={() => ctx.sendNow?.(it.id)}>
+                <I name="send" /> Send now
+              </button>
             </div>
           )}
           {it.auto ? it.text.split('\n')[0] : it.shown || it.text}
@@ -398,7 +403,7 @@ function CheckpointLine({ item }) {
 }
 
 function Transcript({ project, session, items = [], draft, transient }) {
-  const { state } = useStore();
+  const { state, toast } = useStore();
   const wb = useWB();
   const ref = useRef(null);
   const stick = useRef(true);
@@ -412,8 +417,9 @@ function Transcript({ project, session, items = [], draft, transient }) {
         childrenOf.get(it.parent).push(it);
       }
     }
-    return { results, childrenOf, dir: project.dir, showThinking: state.settings['chat.showThinking'] !== false, expand: !!state.settings['chat.expandToolOutput'] };
-  }, [items, project.dir, state.settings]);
+    const sendNow = (itemId) => api.post(`/api/projects/${project.id}/sessions/${session.key}/send-queued`, { itemId }).catch((e) => toast(e.message, 'error'));
+    return { results, childrenOf, dir: project.dir, showThinking: state.settings['chat.showThinking'] !== false, expand: !!state.settings['chat.expandToolOutput'], queue: session?.queue || [], sendNow: session?.status === 'waiting' ? null : sendNow };
+  }, [items, project.dir, project.id, state.settings, session?.queue, session?.key, session?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = ref.current;
@@ -440,11 +446,11 @@ function Transcript({ project, session, items = [], draft, transient }) {
           <div className="hello">
             <I name="sparkle" className="spark" />
             <span>
-              <b>Quick Chat</b>: ask Claude anything
+              <b>Quick Chat</b>: ask the AI anything
             </span>
           </div>
           <span>
-            These chats belong to no project: no PROJECT.md and no project memory, only the plugins and skills chosen for Quick Chat. Files Claude makes here go to the Quick Chat folder.
+            These chats belong to no project: no PROJECT.md and no project memory, only the plugins and skills chosen for Quick Chat. Files the AI makes here go to the Quick Chat folder.
           </span>
           <div className="tips">
             {tips.map(([t, mode]) => (
@@ -476,7 +482,7 @@ function Transcript({ project, session, items = [], draft, transient }) {
               What should we do in <b>{project.name}</b>?
             </span>
           </div>
-          <span>Claude knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project. Pick a mode under the message box: Plan, Loop, Deep Research or Swarm.</span>
+          <span>The AI knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project. Pick a mode under the message box: Plan, Loop, Deep Research or Swarm.</span>
           <div className="tips">
             {tips.map(([t, mode]) => (
               <button key={t} onClick={() => wb.focusChat({ text: t, mode })}>
@@ -516,6 +522,42 @@ function Transcript({ project, session, items = [], draft, transient }) {
         {session.pending?.map((p) => (
           <Permission key={p.id} project={project} session={session} req={p} />
         ))}
+        {session.status === 'waiting' && session.waiting && <WaitingCard project={project} session={session} />}
+      </div>
+    </div>
+  );
+}
+
+// Every account is out of its usage limit: the chat resumes by itself at `until`.
+function WaitingCard({ project, session }) {
+  const { toast } = useStore();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const w = session.waiting;
+  const left = Math.max(0, w.until - now);
+  const h = Math.floor(left / 3600e3);
+  const m = Math.floor((left % 3600e3) / 60e3);
+  const sec = Math.floor((left % 60e3) / 1000);
+  const act = (action) => api.post(`/api/projects/${project.id}/sessions/${session.key}/wait`, { action }).catch((e) => toast(e.message, 'error'));
+  return (
+    <div className="ask wait" role="status">
+      <h4>
+        <I name="watch" /> Waiting for the limit, resuming at {new Date(w.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </h4>
+      <div className="muted small-text">
+        {w.reason} Resumes in {h ? `${h} h ` : ''}
+        {m} min {h ? '' : `${sec} s`}. You can close Mindbase; the wait continues when it starts again.
+      </div>
+      <div className="row">
+        <button className="btn primary" onClick={() => act('resume')}>
+          Resume now
+        </button>
+        <button className="btn" onClick={() => act('cancel')}>
+          Cancel
+        </button>
       </div>
     </div>
   );
@@ -539,9 +581,10 @@ function Permission({ project, session, req }) {
     return (
       <div className="ask plan">
         <h4>
-          <I name="checklist" /> Ready to code? Here is Claude's plan:
+          <I name="checklist" /> Ready to code? Here is the plan:
         </h4>
         <Markdown text={req.input?.plan || ''} />
+        {session.planKickoff && <p className="muted small-text">After you approve, the plan is saved to PROJECT.md and a fresh chat executes it, without this planning talk as context.</p>}
         <textarea className="textarea" placeholder="What should change in the plan? (optional)" value={msg} onChange={(e) => setMsg(e.target.value)} />
         <div className="row">
           <button className="btn primary" disabled={sent} onClick={() => answer({ allow: true })}>
@@ -560,7 +603,7 @@ function Permission({ project, session, req }) {
     return (
       <div className="ask question">
         <h4>
-          <I name="question" /> Claude has {qs.length === 1 ? 'a question' : `${qs.length} questions`}
+          <I name="question" /> The AI has {qs.length === 1 ? 'a question' : `${qs.length} questions`}
         </h4>
         {qs.map((q) => (
           <div key={q.question} style={{ display: 'grid', gap: 6 }}>
@@ -617,7 +660,7 @@ function Permission({ project, session, req }) {
     setSent(true);
     try {
       await api.put(`/api/projects/${project.id}/sessions/${session.key}`, { options: { ...session.options, permissionMode: 'bypassPermissions' } });
-      toast('YOLO is on for this chat: Claude no longer asks before using tools.', 'info');
+      toast('YOLO is on for this chat: the AI no longer asks before using tools.', 'info');
     } catch (e) {
       setSent(false);
       toast(e.message, 'error');
@@ -626,7 +669,7 @@ function Permission({ project, session, req }) {
   return (
     <div className="ask">
       <h4>
-        <I name="shield" /> Allow Claude to use {title}
+        <I name="shield" /> Allow the AI to use {title}
         {req.description ? `: ${req.description}` : '?'}
       </h4>
       <pre>{req.input?.command || JSON.stringify(req.input, null, 2).slice(0, 3000)}</pre>
@@ -639,7 +682,7 @@ function Permission({ project, session, req }) {
             Yes, and don't ask again this session
           </button>
         )}
-        <input className="input grow" style={{ width: 'auto', minWidth: 120 }} placeholder="Tell Claude what to do instead" value={msg} onChange={(e) => setMsg(e.target.value)} />
+        <input className="input grow" style={{ width: 'auto', minWidth: 120 }} placeholder="Tell the AI what to do instead" value={msg} onChange={(e) => setMsg(e.target.value)} />
         <button className="btn danger" disabled={sent} onClick={() => answer({ allow: false, message: msg || undefined })}>
           No
         </button>
@@ -685,6 +728,11 @@ function Composer({ project, session, slash, onSession, where }) {
   useEffect(() => {
     setOpts({ autoPick: !!state.settings['ai.autoPick'], ...project.config.defaults, ...(session?.options || {}) });
   }, [session?.key, project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the server can change the account too (switching to the fallback order when a limit runs out)
+  useEffect(() => {
+    const o = session?.options;
+    if (o?.provider && (o.provider !== opts.provider || o.model !== opts.model)) setOpts((x) => ({ ...x, provider: o.provider, model: o.model }));
+  }, [session?.options?.provider, session?.options?.model]); // eslint-disable-line react-hooks/exhaustive-deps
   // the server can change the mode too (leaving plan mode, YOLO from a permission card)
   useEffect(() => {
     const m = session?.options?.permissionMode;
@@ -836,6 +884,25 @@ function Composer({ project, session, slash, onSession, where }) {
       e,
       EFFORTS.map((x) => ({ label: `Effort: ${x.label}`, checked: x.id === opts.effort, run: () => saveOpts({ ...opts, effort: x.id }) })),
     );
+  // Ctrl+V with an image on the clipboard: save it in the project and attach it like a file
+  const onPasteImages = (e) => {
+    const imgs = [...(e.clipboardData?.items || [])].filter((it) => it.kind === 'file' && it.type.startsWith('image/'));
+    if (!imgs.length) return;
+    e.preventDefault();
+    imgs.forEach((it) => {
+      const file = it.getAsFile();
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const data = String(reader.result).split(',')[1] || '';
+        api
+          .post(`/api/projects/${project.id}/paste-image`, { data, ext: file.type })
+          .then((r) => setAttach((a) => (a.includes(r.path) ? a : [...a, r.path])))
+          .catch((err) => toast(`Could not attach the image: ${err.message}`, 'error'));
+      };
+      reader.readAsDataURL(file);
+    });
+  };
   const attachFile = async () => {
     const files = await projectFiles(project.id).catch(() => []);
     const f = await wb.pick(
@@ -970,9 +1037,10 @@ function Composer({ project, session, slash, onSession, where }) {
             updatePopup(e.target.value, e.target.selectionStart);
           }}
           onKeyDown={onKey}
+          onPaste={onPasteImages}
           onBlur={() => setTimeout(() => setPopup(null), 150)}
-          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should Claude research?' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask Claude anything… (/ for commands)' : 'Ask Claude to edit, explain or build… (@ to add files, / for commands)'}
-          aria-label="Message Claude"
+          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
+          aria-label="Message the AI"
         />
         <div className="composer-tools">
           <button className="tool-pill" title="Attach a file (@)" onClick={attachFile}>
@@ -989,7 +1057,7 @@ function Composer({ project, session, slash, onSession, where }) {
           <button
             className={`tool-pill auto-pick ${opts.autoPick ? 'on' : ''}`}
             aria-pressed={!!opts.autoPick}
-            title={opts.autoPick ? `Auto-pick is on: Claude chooses the skills and plugins this task needs${session?.pick ? ` (now: ${[...session.pick.skills, ...session.pick.plugins.map((x) => x.split('@')[0])].join(', ') || 'nothing extra'})` : ''}. Right-click to pick again.` : 'Auto-pick skills and plugins for each task'}
+            title={opts.autoPick ? `Auto-pick is on: the AI chooses the skills and plugins this task needs${session?.pick ? ` (now: ${[...session.pick.skills, ...session.pick.plugins.map((x) => x.split('@')[0])].join(', ') || 'nothing extra'})` : ''}. Right-click to pick again.` : 'Auto-pick skills and plugins for each task'}
             onClick={() => saveOpts({ ...opts, autoPick: !opts.autoPick })}
             onContextMenu={(e) =>
               session &&
@@ -1006,15 +1074,18 @@ function Composer({ project, session, slash, onSession, where }) {
             <I name="dashboard" />
             <span>{effort?.label || 'Effort'}</span>
           </button>
-          {running ? (
-            <button className="send stop" title="Stop (Esc)" aria-label="Stop" onClick={interrupt}>
-              <I name="debug-stop" />
-            </button>
-          ) : (
-            <button className="send" title="Send (Enter)" aria-label="Send" disabled={!canSend || busy} onClick={submit}>
-              <I name="arrow-up" />
-            </button>
-          )}
+          <div className="send-group">
+            {running && (
+              <button className="send stop" title="Stop (Esc)" aria-label="Stop" onClick={interrupt}>
+                <I name="debug-stop" />
+              </button>
+            )}
+            {(!running || canSend) && (
+              <button className="send" title={running ? 'Queue this message (Enter)' : 'Send (Enter)'} aria-label={running ? 'Queue message' : 'Send'} disabled={!canSend || busy} onClick={submit}>
+                <I name="arrow-up" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
       <div className="cc-foot">

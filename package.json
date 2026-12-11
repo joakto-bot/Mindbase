@@ -2,7 +2,7 @@
   "name": "mindbase",
   "version": "1.0.0",
   "private": true,
-  "description": "Mindbase: a desktop workbench for Claude Code with projects, persistent memory, a terminal, an editor and extensions.",
+  "description": "Mindbase: a desktop AI workbench (Claude, ChatGPT, Gemini, Copilot, Qwen and API models) with projects, persistent memory, a terminal, an editor and extensions.",
   "author": "Mindbase",
   "type": "module",
   "main": "electron/main.mjs",
@@ -15,7 +15,8 @@
     "test": "node --test --no-warnings memory-engine/ server/ scripts/",
     "vscodium": "node scripts/fetch-vscodium.mjs",
     "dist": "npm run build && npm run vscodium && electron-builder --win",
-    "dist:dir": "npm run build && npm run vscodium && electron-builder --win --dir"
+    "dist:dir": "npm run build && npm run vscodium && electron-builder --win --dir",
+    "unpacked": "node scripts/build-unpacked.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
@@ -37,7 +38,7 @@
     "react-dom": "^19.0.0",
     "react-force-graph-2d": "^1.27.0",
     "react-force-graph-3d": "^1.26.0",
-    "three": "^0.170.0",
+    "three": "^0.187.0",
     "vite": "^7.0.0"
   },
   "allowScripts": {

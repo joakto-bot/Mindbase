@@ -1,4 +1,4 @@
-// All Mindbase projects with progress, running Claude sessions and quick actions.
+// All Mindbase projects with progress, running AI chats and quick actions.
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
@@ -55,7 +55,7 @@ export default function ProjectsView({ onNewProject }) {
               <span className="t">
                 <I name={p.id === wb.projectId ? 'folder-opened' : 'folder'} className="fi folder" />
                 <span style={{ fontWeight: p.id === wb.projectId ? 600 : 400 }}>{p.name}</span>
-                {running(p.id) && <span className="dot running" title="Claude is working" />}
+                {running(p.id) && <span className="dot running" title="AI is working" />}
               </span>
               {p.mainGoal && <span className="s">{p.mainGoal}</span>}
               <span className="s row" style={{ gap: 6 }}>
@@ -69,7 +69,7 @@ export default function ProjectsView({ onNewProject }) {
         })}
         {state.projects.length === 0 && (
           <div className="view-empty">
-            <span>No projects yet. A project is a folder with a goal and a plan; Claude works inside it with its own memory.</span>
+            <span>No projects yet. A project is a folder with a goal and a plan; the AI works inside it with its own memory.</span>
             <button className="btn primary" onClick={() => onNewProject()}>
               New Project
             </button>

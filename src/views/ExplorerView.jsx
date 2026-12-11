@@ -133,8 +133,8 @@ export default function ExplorerView({ onNewProject }) {
     '-',
     ...(entry
       ? [
-          { label: 'Add to Claude Chat', run: () => addToChat(entry) },
-          { label: 'Ask Claude to Explain', run: () => wb.sendToChat(`Explain ${entry.dir ? 'the folder' : 'the file'} @${entry.path}: what it does and how it fits into the project.`).catch((e) => toast(e.message, 'error')) },
+          { label: 'Add to AI Chat', run: () => addToChat(entry) },
+          { label: 'Ask AI to Explain', run: () => wb.sendToChat(`Explain ${entry.dir ? 'the folder' : 'the file'} @${entry.path}: what it does and how it fits into the project.`).catch((e) => toast(e.message, 'error')) },
           '-',
           { label: 'Reveal in File Explorer', run: () => api.post('/api/open', { app: 'explorer', path: `${project.dir}\\${entry.path.replace(/\//g, '\\')}` }) },
           { label: 'Copy Path', run: () => navigator.clipboard.writeText(`${project.dir}\\${entry.path.replace(/\//g, '\\')}`) },
@@ -191,7 +191,7 @@ export default function ExplorerView({ onNewProject }) {
           <button className="btn" onClick={() => onNewProject({ clone: true })}>
             Clone Repository
           </button>
-          <span>A project is a folder with a goal, a plan in PROJECT.md and its own Claude memory.</span>
+          <span>A project is a folder with a goal, a plan in PROJECT.md and its own AI memory.</span>
         </div>
       </>
     );

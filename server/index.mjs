@@ -12,6 +12,8 @@ import * as catalog from './catalog.mjs';
 import * as memory from './memory.mjs';
 import * as sessions from './sessions.mjs';
 import * as providers from './providers.mjs';
+import * as bridge from './openai-bridge.mjs';
+import * as accounts from './accounts.mjs';
 import * as extensions from './extensions.mjs';
 import * as gitsync from './gitsync.mjs';
 import * as files from './files.mjs';
@@ -125,6 +127,7 @@ route('GET', '/api/state', () => ({
   home: HOME,
   projects: projects.listProjects(),
   limits: sessions.limits,
+  accountLimits: sessions.accountLimits(),
   running: sessions.runningCount(),
   apps: Object.fromEntries(Object.entries(APPS).map(([k, v]) => [k, existsSync(v)])),
   settings: getSettings(),
@@ -175,6 +178,7 @@ route('PUT', '/api/projects/:id/config', async ({ id, body }) => {
 route('GET', '/api/projects/:id/files', ({ id, query }) => files.list(P(id), query.get('dir') || ''));
 route('GET', '/api/projects/:id/file', ({ id, query }) => files.read(P(id), query.get('path')));
 route('PUT', '/api/projects/:id/file', ({ id, body }) => files.write(P(id), body.path, body.text, { expectMtime: body.expectMtime }));
+route('POST', '/api/projects/:id/paste-image', ({ id, body }) => files.savePastedImage(P(id), body));
 route('POST', '/api/projects/:id/fs', ({ id, body }) => files.op(P(id), body));
 route('GET', '/api/projects/:id/filelist', ({ id }) => files.allFiles(P(id)));
 route('POST', '/api/projects/:id/search', ({ id, body }) => files.search(P(id), body));
@@ -222,9 +226,49 @@ route('GET', '/api/projects/:id/note', ({ id, query }) => ({ text: memory.readNo
 // providers and models
 route('GET', '/api/providers', async () => ({ providers: providers.listProviders(), kinds: providers.KINDS, ollama: await providers.ollamaInstalled() }));
 route('POST', '/api/providers', ({ body }) => providers.saveProvider(body));
-route('DELETE', '/api/providers/:pid', ({ pid }) => (providers.removeProvider(pid), { ok: true }));
+route('DELETE', '/api/providers/:pid', async ({ pid, query }) => {
+  await providers.removeProvider(pid, { signOut: query.get('signOut') === '1' });
+  broadcast({ t: 'providers' });
+  return { ok: true };
+});
 route('GET', '/api/providers/:pid/models', ({ pid }) => providers.listModels(pid));
+route('POST', '/api/providers/preview-models', ({ body }) => providers.previewModels(body));
 route('POST', '/api/providers/:pid/test', ({ pid }) => providers.testProvider(pid));
+// subscription accounts (Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code)
+route('GET', '/api/accounts', () => accounts.allAccounts());
+route('GET', '/api/accounts/:kind', ({ kind }) => accounts.accountStatus(kind));
+route('POST', '/api/accounts/:kind/:action', async ({ kind, action, body }) => {
+  if (!accounts.ACCOUNTS[kind]) throw projects.httpError(404, 'Unknown account');
+  let r;
+  if (action === 'add') r = providers.addAccount(kind, { another: !!body.another, name: body.name });
+  else if (action === 'login') r = await accounts.login(kind);
+  else if (action === 'logout') r = await accounts.logout(kind);
+  else if (action === 'switch') r = await accounts.switchAccount(kind);
+  else if (action === 'install') r = await accounts.install(kind);
+  else if (action === 'models') r = providers.setAccountModels(kind, body.models);
+  else throw projects.httpError(404, 'Unknown action');
+  accounts.forgetCli();
+  broadcast({ t: 'providers' });
+  return r;
+});
+// one account provider (a second Claude or Codex account has its own login folder)
+route('GET', '/api/providers/:pid/account', ({ pid }) => providers.providerAccount(pid, 'status'));
+route('POST', '/api/providers/:pid/account/:action', async ({ pid, action }) => {
+  const r = await providers.providerAccount(pid, action);
+  accounts.forgetCli();
+  broadcast({ t: 'providers' });
+  return r;
+});
+route('POST', '/api/providers/:pid/name', ({ pid, body }) => {
+  const r = providers.renameProvider(pid, body.name);
+  broadcast({ t: 'providers' });
+  return r;
+});
+route('POST', '/api/providers/:pid/models', ({ pid, body }) => {
+  const r = providers.setAccountModels(pid, body.models);
+  broadcast({ t: 'providers' });
+  return r;
+});
 route('POST', '/api/providers/openrouter/login', () => ({ url: providers.openRouterLoginUrl(PORT) }));
 route('POST', '/api/providers/ollama/install', () =>
   new Promise((ok) => {
@@ -278,6 +322,8 @@ route('POST', '/api/projects/:id/send', ({ id, body }) => sessions.send(id, body
 route('POST', '/api/projects/:id/swarm', ({ id, body }) => sessions.startSwarm(id, body));
 route('POST', '/api/projects/:id/sessions/:key/permission', ({ id, key, body }) => (sessions.answerPermission(id, key, body.reqId, body), { ok: true }));
 route('POST', '/api/projects/:id/sessions/:key/interrupt', ({ id, key }) => (sessions.interrupt(id, key), { ok: true }));
+route('POST', '/api/projects/:id/sessions/:key/send-queued', ({ id, key, body }) => (sessions.sendQueuedNow(id, key, body.itemId), { ok: true }));
+route('POST', '/api/projects/:id/sessions/:key/wait', ({ id, key, body }) => sessions.waitAction(id, key, body.action));
 route('POST', '/api/projects/:id/sessions/:key/stop-loop', ({ id, key }) => (sessions.stopLoop(id, key), { ok: true }));
 route('POST', '/api/projects/:id/checkpoints/diff', ({ id, body }) => checkpoints.diffSince(projects.getProject(id), String(body.commit || '')));
 route('POST', '/api/projects/:id/checkpoints/restore', async ({ id, body }) => {
@@ -327,7 +373,7 @@ route('GET', '/api/usage/stats', ({ query }) => {
   const names = new Map(projects.listProjects().map((p) => [p.id, p.name]));
   names.set(projects.QUICK_ID, 'Quick Chat');
   for (const r of s.byProject) r.name = names.get(r.id) || (r.id === 'none' ? 'No project (app helpers)' : 'Removed project');
-  return { ...s, limits: sessions.limits };
+  return { ...s, limits: sessions.limits, accountLimits: sessions.accountLimits() };
 });
 route('GET', '/api/skills/importable',() => catalog.listImportableSkills());
 route('POST', '/api/skills/import', ({ body }) => catalog.importSkill(body.dir, { acceptRisk: !!body.acceptRisk }));
@@ -437,6 +483,16 @@ async function handle(req, res) {
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(`<!doctype html><meta charset="utf-8"><title>Mindbase</title><body style="font:14px Segoe UI,sans-serif;background:#1f1f1f;color:#cccccc;display:grid;place-items:center;height:100vh;margin:0"><p>${msg.replace(/[<>&]/g, '')}</p></body>`);
+  }
+  // Claude Code talking to an OpenAI-format provider through Mindbase (server/openai-bridge.mjs).
+  const llm = /^\/llm\/([^/]+)(\/.*)$/.exec(url.pathname);
+  if (llm) {
+    try {
+      return await bridge.handleBridge(req, res, llm[2], await providers.bridgeTarget(decodeURIComponent(llm[1])));
+    } catch (e) {
+      res.writeHead(e.status || 500, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: e.message } }));
+    }
   }
   // Extension pages and their assets. Webviews run in sandboxed frames (opaque origin), hence the CORS header.
   if (url.pathname.startsWith('/ext/')) {
@@ -596,10 +652,12 @@ export async function startServer({ port = Number(process.env.MINDBASE_PORT || 4
     PORT = await listenOn(0);
   }
   URL_BASE = `http://127.0.0.1:${PORT}`;
+  providers.setBridgeBase(URL_BASE);
   ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
   ALLOWED_ORIGINS = new Set([URL_BASE, `http://localhost:${PORT}`, 'http://127.0.0.1:5173', 'http://localhost:5173']);
   gitsync.startLoop(() => projects.listProjects());
   scheduler.start();
+  sessions.startFailover();
   gateway.restart();
   return { port: PORT, url: URL_BASE };
 }

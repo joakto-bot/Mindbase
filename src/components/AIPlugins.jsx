@@ -234,7 +234,7 @@ export default function AIPlugins() {
               Models & Providers
             </button>
           </b>
-          <span>which AI model answers: subscription, OpenRouter, Ollama, API key</span>
+          <span>which AI answers: Claude, ChatGPT, Gemini, Copilot, Qwen, OpenRouter, Ollama, API key</span>
         </div>
       </div>
 

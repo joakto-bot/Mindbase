@@ -43,7 +43,7 @@ function reducer(state, a) {
     case 'connected':
       return { ...state, connected: a.value };
     case 'state':
-      return { ...state, loaded: true, projects: a.projects, limits: a.limits ?? state.limits, apps: a.apps || state.apps, home: a.home || state.home, settings: a.settings || state.settings, version: a.version || state.version };
+      return { ...state, loaded: true, projects: a.projects, limits: a.limits ?? state.limits, accountLimits: a.accountLimits ?? state.accountLimits, apps: a.apps || state.apps, home: a.home || state.home, settings: a.settings || state.settings, version: a.version || state.version };
     case 'settings':
       return { ...state, settings: a.settings };
     case 'sessions':
@@ -79,6 +79,8 @@ function reducer(state, a) {
       return { ...state, transient: { ...state.transient, [a.key]: a.text } };
     case 'limits':
       return { ...state, limits: a.limits };
+    case 'accountLimits':
+      return { ...state, accountLimits: a.accountLimits };
     case 'memory':
       return { ...state, memoryVersion: bump(state.memoryVersion, a.projectId) };
     case 'fs':
@@ -139,6 +141,8 @@ export function StoreProvider({ children }) {
       else if (m.t === 'delta') dispatch({ type: 'delta', ...m });
       else if (m.t === 'transient') dispatch({ type: 'transient', key: m.key, text: m.text });
       else if (m.t === 'limits') dispatch({ type: 'limits', limits: m.limits });
+      else if (m.t === 'accountLimits') dispatch({ type: 'accountLimits', accountLimits: m.accountLimits });
+      else if (m.t === 'openChat') window.dispatchEvent(new CustomEvent('mb-open-chat', { detail: { projectId: m.projectId, key: m.key } }));
       else if (m.t === 'memory') dispatch({ type: 'memory', projectId: m.projectId });
       else if (m.t === 'fs') dispatch({ type: 'fs', projectId: m.projectId, paths: m.paths });
       else if (m.t === 'projects') refresh().catch(() => {});

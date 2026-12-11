@@ -12,7 +12,7 @@ const same = (a, b) => (a.provider || 'subscription') === (b.provider || 'subscr
 // Display name of a model entry, e.g. "Sonnet" or "qwen/qwen3-coder:free · OpenRouter".
 export function modelLabel(entry, providers) {
   const p = providers?.find((x) => x.id === (entry.provider || 'subscription'));
-  const nice = /^(opus|sonnet|haiku|fable)$/.test(entry.model) ? entry.model[0].toUpperCase() + entry.model.slice(1) : entry.model;
+  const nice = /^(opus|sonnet|haiku|fable|default)$/.test(entry.model) ? entry.model[0].toUpperCase() + entry.model.slice(1) : entry.model;
   return !p || p.kind === 'subscription' ? nice : `${nice} · ${p.name}`;
 }
 
@@ -97,8 +97,8 @@ function ProviderModels({ provider, value, def, onToggle, onDefault }) {
   return (
     <section className="pm-prov">
       <div className="row">
-        <b>{provider.kind === 'subscription' ? 'Claude subscription' : provider.name}</b>
-        {provider.kind !== 'subscription' && <span className="chip outline">{provider.kindLabel}</span>}
+        <b>{provider.name}</b>
+        <span className="chip outline">{provider.kindLabel}</span>
         <span className="muted small-text">{chosen.length ? `${chosen.length} chosen` : 'none chosen'}</span>
         <div className="grow" />
         {big && (

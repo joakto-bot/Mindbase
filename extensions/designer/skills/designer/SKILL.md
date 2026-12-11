@@ -18,7 +18,8 @@ A design is a JSON file, usually `designs/<name>.design.json`. The Designer rend
   "preset": "saas-clean",
   "overrides": { "accent": "#c2410c", "bg": "", "ink": "", "radius": "", "density": "regular" },
   "exportPath": "site/landing-page.html",
-  "sections": [{ "id": "a1b2c3d", "type": "hero", "props": { } }]
+  "sections": [{ "id": "a1b2c3d", "type": "hero", "props": { } }],
+  "comments": [{ "id": "k3m9x2p", "section": "a1b2c3d", "path": "title", "quote": "Old headline", "text": "Too generic: say where we roast", "status": "open" }]
 }
 ```
 
@@ -29,6 +30,7 @@ A design is a JSON file, usually `designs/<name>.design.json`. The Designer rend
 - `overrides` are optional; leave a value empty to use the style. `density`: `compact`, `regular`, `airy`.
 - Keep every existing `id`. New sections get a short random id (7 lowercase letters/digits).
 - Leading `banner` and `nav` sections and a trailing `footer` form the page frame (for example the sidebar in `sidebar` and `dashboard`); keep them first and last.
+- `comments` are review notes the user pinned to elements in the Designer (see **Review comments** below). Keep the array; never delete comments or change their ids.
 
 ## Choosing layout and style
 
@@ -73,9 +75,42 @@ Images: a project-relative path (e.g. `assets/hero.jpg`) or an https URL. Empty 
 
 ## Writing a good page
 
-1. Read PROJECT.md and `memory_search` the product, audience and tone first.
-2. Copy must be specific: real nouns, numbers, places and outcomes from the project. No "Unlock your potential", "Seamless", "Revolutionize", no emoji.
-3. Headlines short (4–10 words), one idea each. Leads one or two sentences.
-4. Pick the layout and style that fit the brand (see above), then vary rhythm: not every section centered, mix `rows` and `numbered` features, use `editorial` heroes for content brands and `split` for products.
-5. Start from the layout's starter sections (CATALOG.md says what each layout contains). 6–9 sections is usually right: nav, hero, proof (logos or stats), 1–2 explanatory sections, a testimonial, a call to action, footer.
+1. **Content first.** Read PROJECT.md and `memory_search` the product, audience and tone. Write down the real facts you have (what it is, for whom, where, prices, hours, people, results) before choosing sections. Sections exist to carry that content; a section with nothing real to say gets cut, not filled.
+2. **One direction.** Pick the layout and style that fit the brand (see above) and commit to it. Say in one line why it fits this brand and not just any brand.
+3. Copy must be specific: real nouns, numbers, places and outcomes from the project. Headlines short (4–10 words), one idea each. Leads one or two sentences.
+4. Vary rhythm: not every section centered, mix `rows` and `numbered` features, use `editorial` heroes for content brands and `split` for products. 5–8 sections is usually enough.
+5. The layout's starter sections and their text (the "Northwind" studio) are samples. Replace every sample text and the sample brand; never ship them.
 6. Keep the JSON valid (double quotes, no trailing commas, no comments).
+
+## Avoid the AI look
+
+Models drift to the statistical middle of the web, and readers now recognise it. The Designer's **Design check** (in the Comments panel) flags most of these automatically; check your page against the list before you finish.
+
+**Copy**
+- Stock phrases: unlock, unleash, seamless, elevate, empower, revolutionize, supercharge, next-level, cutting-edge, world-class, effortless, streamline, all-in-one, "transform your…", "in today's fast-paced…" (Polish: odblokuj, rewolucyjny, bezproblemowo, innowacyjne/kompleksowe rozwiązania, "na wyższy poziom").
+- Invented numbers: "10,000+ teams", "99.9% uptime", "10x faster". Use only figures the project gives you; otherwise drop the `stats` section.
+- Emoji as icons or bullets; fake testimonials and logo strips of companies the project never named.
+- Generic buttons ("Get started", "Learn more", "Dowiedz się więcej"): name the action and the result ("Book a site visit", "See the March menu").
+- The same sentence twice (hero lead repeated in the call to action).
+
+**Structure**
+- The stock skeleton: hero → logo strip → three feature cards → pricing → call to action. Lead with the product itself or the strongest real proof; reorder or drop what the content doesn't need.
+- Three equal cards in a row (`features` with `cards` and exactly 3 items).
+- A small label (`eyebrow`) above every heading, and "A · B · C" strings in labels. Keep one or two eyebrows where they add information.
+- An empty hero image placeholder: use a real image path, or the `poster` / `minimal` hero.
+
+**Style**
+- First wave: purple or indigo gradients, Inter for everything, glass and glow without a reason.
+- Second wave (what models produce when told "don't look like AI"): cream paper + high-contrast serif + terracotta/orange accent ("warm editorial"), near-black + one acid green or vermilion accent ("dark signal"), newspaper layouts for content that isn't news.
+- These styles are fine when they suit the brand: choose them on purpose and say why, never as the default.
+
+## Review comments
+
+The user can pin comments to any element in the Designer and send them all to you at once. Each comment has:
+
+- `section`: the section id, `__brand` for the page brand (`brand.name` / `brand.logo`), or empty for the whole page.
+- `path`: the prop path inside that section's `props` (`title`, `items.1.text`, `images.0.src`); empty means the whole section.
+- `quote`: what the element said when the comment was written, to find it if ids or order changed.
+- `text`: what to change. `by: "check"` marks comments created from a Design check finding.
+
+To resolve them: make the change each comment asks for (touch nearby content only when the comment needs it), then set `"status": "resolved"` and add `"reply"`: one short sentence saying what you changed. If you can't or shouldn't do it, keep `"status": "open"` and explain why in `reply`. Save the file once at the end; the Designer reloads and shows your replies on the pins.

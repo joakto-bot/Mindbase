@@ -1,6 +1,6 @@
 # Persistent memory for agents: how the systems on the market work
 
-As of December 2026. The code was read from current repositories (clones from 4–8 December 2026): mem0, Graphiti, Letta (letta-code), Cognee, claude-mem, Basic Memory and the official `memory` server from modelcontextprotocol/servers. MindCorpus has no public code, so its description is based on what mindcorpus.org says. At the end: what Mindbase's memory takes from each, and why.
+As of December 2026. The code was read from current repositories (clones from 4–8 December 2026): mem0, Graphiti, Letta (letta-code), Cognee, claude-mem, Basic Memory and the official `memory` server from modelcontextprotocol/servers. MindCorpus has no public code, so its description is based on what mindcorpus.org says. At the end: what Mindbase's memory takes from each, and why, then what studies from 2024–2026 measured about agent memory and agent setup.
 
 Each system is broken down into the same stages:
 
@@ -207,6 +207,7 @@ Guiding principle: Claude is already in the loop. Mindbase does not add a second
 | Markdown as the source of truth, a rebuildable SQLite index | Basic Memory, Letta, MindCorpus | readable, works with git, Obsidian and Filamental; an index failure destroys nothing | a closed database (mem0, Graphiti) |
 | `- [category] …` and `- relation [[X]]` syntax | Basic Memory | compatible with an existing tool, structure in plain text | a separate graph in JSONL |
 | FTS5 with normalisation (no diacritics, a light Polish stemmer) | – | works offline at no cost; "płatności" finds "płatność" | substrings (official server); mandatory embeddings |
+| Search by meaning: local multilingual-e5-small embeddings (384 dimensions, about 130 MB, downloaded once) merged with the keyword ranking by reciprocal rank fusion; keywords alone until the model has loaded | mem0, Basic Memory (hybrid search) | finds notes worded differently, in Polish and in English, offline and without a paid API | a cloud embedding API; search that stops working without vectors |
 | Ranking: BM25 50%, title 15%, recency 10%, importance 10%, pinned 8%, graph neighbourhood 7% | mem0 (additive score), Graphiti (graph distance) | explainable; shown in the UI as bars | opaque ranking |
 | Deduplication on write: similar notes go back to Claude, which decides | mem0 (search before add) | no extra LLM calls; the decision is made by the model that knows the context | automatic merging without control |
 | `memory_supersede`: the old note gets `valid_to`, the outdated status and a link to its successor | Graphiti (invalidation), MindCorpus (no overwriting) | the history of decisions stays; default search skips outdated notes | deletion (official server) |
@@ -221,11 +222,24 @@ Guiding principle: Claude is already in the loop. Mindbase does not add a second
 
 **Deliberately not there (yet):**
 
-- Embeddings. They can be added as another ranking signal, for example through a local Ollama, without changing the file format.
 - Automatic extraction from every step. It would be expensive, and reading the claude-mem code suggests it produces a lot of noise.
 - Per-line provenance as in MindCorpus. For now provenance is per note: the `source` and `session` fields.
 
 **A note on benchmarks.** LoCoMo and LongMemEval results published by vendors (mem0, Zep, Letta) are computed by the vendors themselves and are sometimes disputed. No quality comparison was run on those datasets. Mindbase's engine has functional tests (`memory-engine/store.test.mjs`, 16 tests) and a test with a real Claude (writing and searching through MCP). There is no comparative retrieval-quality benchmark.
+
+## What studies of agent memory show (2024–2026)
+
+A report the user shared on 2026-12-10 collects measurements from 2024–2026, many of them preprints, and the report read the papers through automatic summaries, so check a number in the paper before quoting it. The digest with the full original text is in `research/E-memory-and-agent-config.md`. What it adds to the system comparison above:
+
+- **Short and current beats complete.** GPT-4o answered 87.0% correctly with only the needed fragments and 60.6% with a whole ~115k-token history (Wu 2024). Memory does not always win, though: on multi-session tasks memory systems reached 12–14%, plain retrieval 17–20% and long-context models 9–19% (He 2026).
+- **Stale memory is the most common failure.** 16 of 25 analysed errors came from old information that was never forgotten (Uddin 2026). Mindbase answers with `memory_supersede`, `valid_to`, search that skips outdated notes, and the Freshness layout in the Memory tab, which lists old, well-linked notes to review first.
+- **Append, do not rewrite.** ACE raised agent scores from 42.4 to 59.4, while one full rewrite shrank the context from 18,282 to 122 tokens and fell below no memory at all (Zhang 2025). This supports versions instead of overwrites and cleanup as per-note proposals, never one big merge.
+- **Few entries for action tasks.** Loading 5 entries instead of 1 cost about 7 points (Huang 2026); a well-chosen ~217-token summary of a past solution lifted a coding agent from 26.3% to 34.3%, but summaries the agent picked itself dropped it to 22.2% (Zhu 2026). Factual questions are the exception: there, more entries help.
+- **Skills and instruction files.** 2–3 human-curated skills gave +19.0 pp, 4 or more +10.1 pp, and skills the model wrote itself −8 to −11.5 pp (Li 2026). Generated AGENTS.md / CLAUDE.md files did not help and cost 20–23% more; human-written ones gave a non-significant +2.4 pp (Gloaguen 2026).
+- **A separate reviewer** in a fresh context was the most repeatable gain: +3.9 to +9.5 pp at 1.00–1.25× the cost (Zhang 2026).
+- **Context and agents.** Trimming old tool results first, summarising later, mattered most with small windows (Fan 2026). Several agents paid off only on tasks that split cleanly (Kim 2025).
+
+Open points for Mindbase, measured on the goal-1 benchmark before anything becomes a default: a `lesson` note kind that the brief loads 1–2 at a time, an Auto-pick cap of 3 skills instead of 8, learned skills compared with none, and a monthly review of stale notes.
 
 ## Sources
 
@@ -237,3 +251,4 @@ Guiding principle: Claude is already in the loop. Mindbase does not add a second
 - Basic Memory: https://github.com/basicmachines-co/basic-memory (`src/basic_memory/markdown/plugins.py`, `mcp/tools/context.py`, `repository/`)
 - Official memory server: https://github.com/modelcontextprotocol/servers/tree/main/src/memory (`index.ts`)
 - MindCorpus: https://mindcorpus.org/ (feature description, no code)
+- Studies 2024–2026 (via the report in `research/E-memory-and-agent-config.md`): Ding 2026 https://doi.org/10.48550/arXiv.2606.30306, Wu 2024 https://doi.org/10.48550/arXiv.2410.10813, Uddin 2026 https://doi.org/10.48550/arXiv.2604.20006, He 2026 https://doi.org/10.48550/arXiv.2602.16313, Du 2026 https://doi.org/10.48550/arXiv.2603.07670, Zhu 2026 https://doi.org/10.48550/arXiv.2602.08316, Lin 2026 https://doi.org/10.48550/arXiv.2604.25850, Zhang 2025 (ACE) https://doi.org/10.48550/arXiv.2510.04618, Huang 2026 https://doi.org/10.48550/arXiv.2608.15008, Li 2026 https://doi.org/10.48550/arXiv.2602.12670, Gloaguen 2026 https://doi.org/10.48550/arXiv.2602.11988, Zhang 2026 https://doi.org/10.48550/arXiv.2610.34577, Fan 2026 https://doi.org/10.48550/arXiv.2609.20804, Kim 2025 https://doi.org/10.48550/arXiv.2512.08296

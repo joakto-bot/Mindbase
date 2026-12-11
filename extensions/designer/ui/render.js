@@ -1240,7 +1240,7 @@
     const img = opts.img || ((s) => s);
     const editable = !!opts.editable;
     const E = editable ? (sid, path) => ` data-edit="${sid}:${path}"` : () => '';
-    const media = (src, label, sid, path) => (src ? `<div class="media"><img src="${esc(img(src))}" alt="${esc(label || '')}" loading="lazy"></div>` : `<div class="ph" data-img="${sid}:${path}">${esc(label || 'Image')}</div>`);
+    const media = (src, label, sid, path) => (src ? `<div class="media"${editable ? ` data-img="${sid}:${path}"` : ''}><img src="${esc(img(src))}" alt="${esc(label || '')}" loading="lazy"></div>` : `<div class="ph" data-img="${sid}:${path}">${esc(label || 'Image')}</div>`);
     const H = (tag, sid, path, text, cls) => `<${tag}${cls ? ` class="${cls}"` : ''}${E(sid, path)}><span class="ht">${esc(text)}</span></${tag}>`;
     const eyebrow = (p, sid) => (p.eyebrow ? `<div class="eyebrow"${E(sid, 'eyebrow')}>${esc(p.eyebrow)}</div>` : '');
     const B = brandOf(doc);

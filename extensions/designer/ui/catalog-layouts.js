@@ -18,7 +18,9 @@
       label: 'Classic landing', frame: 'stack', level: 2,
       note: 'Navigation, a split hero, proof, features, work, a testimonial and a call to action. The dependable default.',
       tags: 'landing standard default marketing homepage', fit: 'studio agency saas startup local consulting',
-      styles: ['editorial', 'studio', 'swiss', 'saas-clean'],
+      // Swiss first: a new design starts there. Cream paper + serif + orange (editorial) is the look AI tools now
+      // default to, so it stays an option, not the starting point.
+      styles: ['swiss', 'studio', 'editorial', 'saas-clean'],
       wire: '0 0 60 3 i;4 7 22 3 i;4 12 16 2 m;4 16 8 3 a;32 6 24 14;4 24 15 8;22 24 15 8;40 24 16 8;0 36 60 4 i',
       recipe: [['nav'], ['hero', { variant: 'split' }], ['logos'], ['features', { variant: 'numbered' }], ['gallery'], ['quote'], ['cta'], ['footer']],
     },

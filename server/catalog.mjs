@@ -1,5 +1,5 @@
 // Plugins and skills: what is installed, what the marketplaces offer, what each item contains.
-import { readdirSync, existsSync, statSync, cpSync, renameSync, rmSync, mkdirSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
+import { readdirSync, existsSync, statSync, cpSync, renameSync, rmSync, mkdirSync, symlinkSync, writeFileSync, lstatSync, unlinkSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
@@ -328,6 +328,14 @@ export function deleteLibrarySkill(folder) {
 // extraDirs: absolute skill folders contributed by enabled Mindbase extensions.
 export function buildSkillPack(projectDir, folders, extraDirs = []) {
   const pack = join(projectDir, '.mindbase', 'skillpack');
+  // Unlink the junctions first: on Windows, rmSync({ recursive }) of the Node inside Electron follows a junction and
+  // deletes the skill folder it points to (library skills and extension skills lost their SKILL.md this way).
+  for (const n of safeDirs(join(pack, 'skills'))) {
+    const link = join(pack, 'skills', n);
+    try {
+      if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
+    } catch {}
+  }
   rmSync(pack, { recursive: true, force: true });
   const chosen = (folders || []).filter((f) => existsSync(join(LIBRARY_DIR, f, 'SKILL.md')));
   const extra = extraDirs.filter((d) => existsSync(join(d, 'SKILL.md')));

@@ -62,7 +62,8 @@ export function ghLogin() {
     let sent = false;
     const onData = (d) => {
       buf += d;
-      const code = /code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(buf)?.[1];
+      // Old gh: "one-time code: ABCD-1234". Newer gh: "One-time code (ABCD-1234) copied to clipboard".
+      const code = /code\W{0,4}([A-Z0-9]{4}-[A-Z0-9]{4})/i.exec(buf)?.[1]?.toUpperCase();
       if (code && !sent) {
         sent = true;
         proc.stdin.write('\n'); // "Press Enter to open github.com in your browser"

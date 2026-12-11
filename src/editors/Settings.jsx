@@ -17,14 +17,14 @@ const SETTINGS = [
   { key: 'files.autoSave', cat: 'Files', name: 'Auto Save', desc: 'Save dirty editors automatically.', type: 'select', options: [['off', 'off'], ['afterDelay', 'after a delay'], ['onFocusChange', 'when the editor loses focus']] },
   { key: 'terminal.shell', cat: 'Terminal', name: 'Shell', desc: 'The program new terminals run, e.g. powershell.exe, pwsh.exe, cmd.exe or the path to Git Bash.', type: 'text' },
   { key: 'terminal.fontSize', cat: 'Terminal', name: 'Font Size', desc: 'Font size in pixels in the terminal.', type: 'number', min: 8, max: 32 },
-  { key: 'chat.showThinking', cat: 'Claude Chat', name: 'Show Thinking', desc: 'Show Claude’s thinking blocks in the chat (collapsed).', type: 'bool' },
-  { key: 'chat.expandToolOutput', cat: 'Claude Chat', name: 'Expand Tool Output', desc: 'Show the full output of tool calls instead of the first lines.', type: 'bool' },
+  { key: 'chat.showThinking', cat: 'AI Chat', name: 'Show Thinking', desc: 'Show the AI’s thinking blocks in the chat (collapsed).', type: 'bool' },
+  { key: 'chat.expandToolOutput', cat: 'AI Chat', name: 'Expand Tool Output', desc: 'Show the full output of tool calls instead of the first lines.', type: 'bool' },
 ];
 
 const SECTIONS = [
   ['general', 'Settings'],
   ['ai', 'AI Plugins & Skills'],
-  ['models', 'Models & Providers'],
+  ['models', 'AI Accounts & Models'],
   ['usage', 'Token Usage'],
   ['project', 'Project'],
 ];
@@ -48,7 +48,7 @@ export default function SettingsEditor({ tab }) {
         {section === 'usage' && <TokenUsage />}
         {section === 'models' && (
           <>
-            <h2>Models & Providers</h2>
+            <h2>AI Accounts & Models</h2>
             <ModelsPage />
           </>
         )}

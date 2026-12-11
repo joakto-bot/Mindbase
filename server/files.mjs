@@ -70,6 +70,21 @@ export function write(p, rel, text, { expectMtime } = {}) {
   return { path: relOf(p, abs), mtime: statSync(abs).mtimeMs, size: statSync(abs).size };
 }
 
+// Pasted images from the chat box: saved under .mindbase/pasted/ so Claude can read them like any attached file.
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+export function savePastedImage(p, { data, ext }) {
+  const e = String(ext || 'png').toLowerCase().replace(/^image\//, '').replace('jpeg', 'jpg');
+  if (!IMAGE_EXT.has(e) && e !== 'jpg') throw httpError(400, 'Unsupported image type');
+  const buf = Buffer.from(String(data || ''), 'base64');
+  if (!buf.length) throw httpError(400, 'Empty image');
+  if (buf.length > 15 * 1024 * 1024) throw httpError(413, 'Image is too large (15 MB max)');
+  const rel = `.mindbase/pasted/${new Date().toISOString().replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 6)}.${e}`;
+  const abs = safePath(p, rel);
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, buf);
+  return { path: rel };
+}
+
 export function op(p, { op: kind, path: rel, to }) {
   const abs = safePath(p, rel);
   if (kind === 'mkdir') {

@@ -79,7 +79,15 @@ export default function GitPanel({ project, compact }) {
       </div>
       {login && (
         <p className="note-warn" style={{ borderLeftColor: 'var(--accent)', margin: 0 }}>
-          Enter the code <b style={{ fontFamily: 'var(--mono)', fontSize: 16 }}>{login.code}</b> on the GitHub page that just opened and approve access. Mindbase detects the sign-in by itself.
+          Enter the code <b style={{ fontFamily: 'var(--mono)', fontSize: 16, userSelect: 'all' }}>{login.code}</b>{' '}
+          <button className="btn small" onClick={() => navigator.clipboard?.writeText(login.code).then(() => toast('Code copied', 'good'))}>
+            Copy
+          </button>{' '}
+          on the GitHub page and approve access. If the page did not open,{' '}
+          <a href={login.url} target="_blank" rel="noreferrer">
+            open it here
+          </a>
+          . Mindbase detects the sign-in by itself.
         </p>
       )}
 

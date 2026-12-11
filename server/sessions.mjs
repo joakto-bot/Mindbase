@@ -1,5 +1,7 @@
-// Claude sessions: one `claude -p` stream-json process per conversation, driven from the UI.
-// The CLI is the user's own logged-in Claude Code, so it runs on their subscription with full CLI quality.
+// AI chat sessions, driven from the UI. With Claude (subscription or an API provider) there is one `claude -p`
+// stream-json process per conversation: the user's own Claude Code with full CLI quality. With another signed-in
+// app (Codex, Gemini CLI, Copilot CLI, Qwen Code) engines.mjs runs one headless process per turn and its events
+// are turned into the same chat items.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync } from 'node:fs';
@@ -7,9 +9,11 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MemoryStore } from '../memory-engine/store.mjs';
 import { readJson, writeJson, readText, slugify, nowIso } from './util.mjs';
-import { getProject, saveConfig, parsePlan, MEMORY_FOLDER, RESEARCH_FOLDER, httpError } from './projects.mjs';
+import { getProject, saveConfig, parsePlan, listProjects, QUICK_ID, MEMORY_FOLDER, RESEARCH_FOLDER, httpError } from './projects.mjs';
 import { buildSkillPack, pluginIdsForToggles } from './catalog.mjs';
-import { processEnv } from './providers.mjs';
+import { processEnv, getProvider, listProviders, contextTokens } from './providers.mjs';
+import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
+import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
 import { getSettings } from './settings.mjs';
@@ -18,6 +22,7 @@ import { profileForPrompt } from '../memory-engine/profile.mjs';
 import { snapshot } from './checkpoints.mjs';
 import { recordUse, maybeLearn } from './skilllearn.mjs';
 import { recordUsage, turnModels } from './usage.mjs';
+import { isLimitError, parseReset, applyRateLimit, markExhausted, markWorking, usable, pickEntry, wakeTime, copyClaudeSession, limitState, saveLimitState } from './failover.mjs';
 
 const sessions = new Map(); // key -> session
 let broadcast = () => {};
@@ -40,6 +45,9 @@ export function setBroadcaster(fn) {
   broadcast = fn;
 }
 export let limits = null;
+// Per-account limit state (failover.mjs): { [providerId]: { windows, exhausted, until, reason } }.
+export const accountLimits = () => limitState;
+const broadcastLimits = () => broadcast({ t: 'accountLimits', accountLimits: limitState });
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), '..', 'memory-engine', 'mcp-server.mjs');
 export const engineOn = (p) => (p.config.mcp?.memory ?? p.config.mcp?.pamiec) !== false;
@@ -75,6 +83,7 @@ function meta(s) {
     usage: s.usage,
     context: s.context,
     pending: [...s.pending.values()],
+    queue: (s.queue || []).map((q) => q.id), // ids of the user messages still waiting for their turn
     tools: s.init?.tools?.length || 0,
     skills: s.init?.skills || [],
     plugins: (s.init?.plugins || []).map((x) => x.source),
@@ -82,6 +91,12 @@ function meta(s) {
     slashCommands: s.init?.slash_commands || [],
     model: s.init?.model || null,
     pick: s.pick || null,
+    engine: s.engine || null,
+    home: s.home || null, // the chat's own { provider, model } while a fallback account answers
+    waiting: s.waiting || null, // { until, reason, prompt, turnPrompt } while every account is out of its limit
+    planKickoff: !!s.planKickoff,
+    holderAt: s.holderAt || null,
+    claudeDir: s.claudeDir || null,
   };
 }
 
@@ -159,11 +174,25 @@ function loadOrCreate(projectId, key) {
     pending: new Map(),
     loop: null,
     pick: stored?.pick || null,
+    engine: stored?.engine || null, // { kind, id, provider }: the conversation id of a non-Claude engine, for resuming
+    engineRun: null,
+    home: stored?.home || null,
+    waiting: stored?.waiting || null,
+    planKickoff: !!stored?.planKickoff,
+    // which conversation store ("claude", or "engine:<provider id>") answered last and when: what another app
+    // missed is sent to it as text when it takes over again
+    holderAt: stored?.holderAt || {},
+    claudeDir: stored?.claudeDir || null, // login folder of the account whose CLI holds the Claude conversation
+    turnTried: new Set(),
     turnText: '',
     currentMsg: null,
     init: null,
     queue: [],
   };
+  if (s.waiting) {
+    s.status = 'waiting';
+    s.loop = stored?.loop?.active ? { ...stored.loop } : null;
+  }
   sessions.set(s.key, s);
   return s;
 }
@@ -183,7 +212,23 @@ function signature(p, opts, pick) {
   });
 }
 
-function memoryRules(p) {
+// Engines other than Claude Code get no MCP servers: they keep the memory as plain files, plus the brief.
+function memoryRules(p, plain = false) {
+  if (plain && engineOn(p)) {
+    let brief = '';
+    try {
+      const st = new MemoryStore({ projectDir: p.dir });
+      st.sync();
+      brief = st.brief({ budget: p.config.memory?.briefBudget || 1200 }).text;
+      st.close();
+    } catch {
+      // the brief is optional
+    }
+    return `- Project memory is the ${MEMORY_FOLDER}/ folder of .md notes. Each note has frontmatter (title, type: decision | knowledge | problem | idea | resource | session, tags: [..], created, updated, source: ai) and links to others with [[Note title]]. ${MEMORY_FOLDER}/INDEX.md is generated: never edit it.
+- Before a task read the notes relevant to it. After an important decision (with reasoning), a discovery, a solved problem (cause + fix) or a user preference, write a new note file. Do not store what is obvious from the code or git history.
+
+${brief}`;
+  }
   if (!engineOn(p)) {
     return `- Project memory is the ${MEMORY_FOLDER}/ folder of .md notes. Each note has frontmatter (title, type: decision | knowledge | problem | idea | resource | session, tags: [..], created, updated) and links to others with [[note title]]; always link to [[PROJECT]] or a goal. ${MEMORY_FOLDER}/INDEX.md is the table of contents: one line per note.
 - At the start of a task read INDEX.md and the notes relevant to it. After an important decision, discovery, solved problem or finished milestone, write or update a note and its INDEX.md line.`;
@@ -206,24 +251,24 @@ ${brief}`;
 }
 
 // USER.md: what Claude knows about the user across all projects (Hermes-style user model).
-function userSection(p) {
+function userSection(p, plain = false) {
   const prof = profileForPrompt(2000);
-  const tools = engineOn(p) ? 'When you learn a lasting fact about the user (a stated preference, their role, tools, goals), save it with user_profile_update. For earlier conversations use session_search.' : '';
+  const tools = engineOn(p) && !plain ? 'When you learn a lasting fact about the user (a stated preference, their role, tools, goals), save it with user_profile_update. For earlier conversations use session_search.' : '';
   if (!prof && !tools) return '';
   return `\n\nAbout the user (USER.md, shared by all projects; the user can edit it):\n${prof || '(nothing yet)'}${tools ? `\n- ${tools}` : ''}`;
 }
 
-function projectPrompt(p) {
+function projectPrompt(p, plain = false) {
   if (p.kind === 'quick') {
-    return `You are chatting with the user in Mindbase Quick Chat (a desktop workbench on top of Claude Code). This chat belongs to no project. Reply in the language the user writes in.${userSection(p)} Answer directly and conversationally; use tools only when they help (for example web search, or a file the user asks for). Files you create go to the working folder ${p.dir} unless the user names another place.${engineOn(p) ? `
-${memoryRules(p).replace(/project memory/g, 'personal memory')}` : ''}`;
+    return `You are chatting with the user in Mindbase Quick Chat (a desktop AI workbench). This chat belongs to no project. Reply in the language the user writes in.${userSection(p, plain)} Answer directly and conversationally; use tools only when they help (for example web search, or a file the user asks for). Files you create go to the working folder ${p.dir} unless the user names another place.${engineOn(p) ? `
+${memoryRules(p, plain).replace(/project memory/g, 'personal memory')}` : ''}`;
   }
   const bm = p.config.mcp?.basicMemory
     ? `\n- You also have the basic-memory MCP server (project "mindbase-${p.slug}") pointing at ${MEMORY_FOLDER}/: use it to search and write notes.`
     : '';
-  return `You are working on the project "${p.name}" in Mindbase (a desktop workbench on top of Claude Code). Reply in the language the user writes in.${userSection(p)}
+  return `You are working on the project "${p.name}" in Mindbase (a desktop AI workbench). Reply in the language the user writes in.${userSection(p, plain)}
 - PROJECT.md in the root holds the main goal, context, goals (a "- [ ]" list with subtasks indented by 2 spaces), tasks and a log. Read it at the start of work. Keep statuses current: [ ] todo, [~] in progress, [x] done, [!] blocked. Do not rename the headings.
-${memoryRules(p)}
+${memoryRules(p, plain)}
 - Save research reports in ${RESEARCH_FOLDER}/.
 - After finishing a larger piece of work add one line to "## Log" in PROJECT.md: "- YYYY-MM-DD: what was done".${bm}`;
 }
@@ -233,6 +278,21 @@ async function spawnProcess(s) {
   const o = s.options;
   const { env, model, provider } = await processEnv(o.provider, o.model);
   s.providerKind = provider?.kind || 'subscription';
+  // Another Claude account keeps its conversations in its own folder: copy this one over so --resume finds it
+  // (context mode "full"), or start fresh and get the summary as text (mode "summary" or nothing to copy).
+  const dir = provider?.configDir || null;
+  if (s.claudeSessionId && (s.claudeDir || null) !== dir) {
+    let kept = false;
+    if (getSettings()['failover.context'] !== 'summary') {
+      try {
+        kept = copyClaudeSession(s.claudeDir, dir, p.dir, s.claudeSessionId);
+      } catch {
+        kept = false;
+      }
+    }
+    if (!kept) s.claudeSessionId = null;
+  }
+  s.claudeDir = dir;
   // Auto-pick replaces the project's plugin and skill set with the one chosen for the task.
   const auto = o.autoPick && s.pick;
   const enabled = {};
@@ -298,6 +358,15 @@ async function spawnProcess(s) {
     s.pending.clear();
     const wasRunning = s.status === 'running' || s.status === 'permission';
     s.status = 'idle';
+    if (wasRunning && !s.killedOnPurpose && isLimitError(s.providerKind, stderr)) {
+      // the CLI quit because the account is out of its limit: treat it like a limit result
+      s.killedOnPurpose = false;
+      if (failoverAfterLimit(s, stderr.trim().slice(-600))) {
+        emitMeta(s);
+        persistIndex(getProject(s.projectId));
+        return;
+      }
+    }
     if (code && code !== 0 && !s.killedOnPurpose) {
       addItem(s, { kind: 'note', tone: 'error', text: `The Claude process exited with code ${code}.${stderr ? `\n${stderr.trim().slice(-1500)}` : ''}` });
       if (s.loop?.active) s.loop.active = false;
@@ -355,6 +424,11 @@ function handleEvent(s, ev) {
         return { type: b.type };
       });
       if (!ev.parent_tool_use_id) {
+        // the CLI reports a reached limit as a made-up ("synthetic") assistant message
+        if (m.model === '<synthetic>') {
+          const t = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+          if (isLimitError(s.providerKind, t)) s.turnLimited = t;
+        }
         for (const b of blocks) if (b.type === 'text') s.turnText += `${b.text}\n`;
         for (const b of blocks) if (b.type === 'tool_use') (s.turnTools ||= []).push(b.name);
         const u = m.usage;
@@ -410,6 +484,12 @@ function handleEvent(s, ev) {
     case 'rate_limit_event':
       limits = { ...(limits || {}), [ev.rate_limit_info?.rateLimitType || 'default']: ev.rate_limit_info, at: nowIso() };
       broadcast({ t: 'limits', limits });
+      if (ev.rate_limit_info) {
+        applyRateLimit(limitState, s.options.provider || 'subscription', ev.rate_limit_info);
+        if (ev.rate_limit_info.status === 'rejected') s.turnRejected = true;
+        saveLimitState();
+        broadcastLimits();
+      }
       break;
     case 'result':
       setTimeout(() => turnEndHook(s.projectId), 0);
@@ -441,23 +521,32 @@ function onResult(s, ev) {
   const text = s.turnText;
   s.turnText = '';
   s.status = 'idle';
+  if (s.turnHolder) s.holderAt = { ...(s.holderAt || {}), [s.turnHolder]: nowIso() };
+  // A turn cut off by a usage limit is retried on the next account (or waits for the reset).
+  const limitText = s.turnLimited || (ev.is_error && (s.turnRejected || isLimitError(s.providerKind, `${ev.result || ''}\n${(ev.errors || []).join('\n')}`)) ? `${s.turnLimited || ev.result || (ev.errors || []).join('\n') || 'usage limit reached'}` : '');
+  s.turnLimited = null;
+  s.turnRejected = false;
+  if (limitText && failoverAfterLimit(s, limitText)) {
+    s.turnTools = [];
+    s.turnSteps = [];
+    s.turnSkills = [];
+    emitMeta(s);
+    persistIndex(getProject(s.projectId));
+    return;
+  }
+  if (!ev.is_error) {
+    markWorking(limitState, s.options.provider || 'subscription');
+    s.waitRetries = 0;
+  }
   maybeCapture(s, text, ev);
   maybeLearnSkill(s, text, ev);
-  const waiters = resultWaiters.get(s.key);
-  if (waiters) {
-    resultWaiters.delete(s.key);
-    for (const fn of waiters) {
-      try {
-        fn(text, ev);
-      } catch {
-        // a waiter must not break the session
-      }
-    }
-  }
+  fireWaiters(s, text, ev);
 
-  if (s.queue.length) {
+  if (s.handoff) {
+    handoffPlan(s);
+  } else if (s.queue.length) {
     const next = s.queue.shift();
-    sendRaw(s, next);
+    sendRaw(s, next.text);
   } else if (s.loop?.active) {
     if (text.includes(DONE_TOKEN)) {
       s.loop.active = false;
@@ -478,6 +567,19 @@ function onResult(s, ev) {
   }
   emitMeta(s);
   persistIndex(getProject(s.projectId));
+}
+
+function fireWaiters(s, text, ev) {
+  const waiters = resultWaiters.get(s.key);
+  if (!waiters) return;
+  resultWaiters.delete(s.key);
+  for (const fn of waiters) {
+    try {
+      fn(text, ev);
+    } catch {
+      // a waiter must not break the session
+    }
+  }
 }
 
 // After a successful turn, save durable memory the turn produced if Claude did not do it itself.
@@ -517,16 +619,199 @@ function maybeLearnSkill(s, assistantText, ev) {
     .catch(() => {});
 }
 
-async function sendRaw(s, text) {
+const RETRY_PREFIX = 'The previous answer was cut off by a usage limit; continue where it stopped.';
+const providerLabel = (e) => {
+  try {
+    const p = getProvider(e.provider);
+    return `${p.name}${e.model ? ` · ${e.model}` : ''}`;
+  } catch {
+    return e.provider;
+  }
+};
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const providerIds = () => new Set(listProviders().map((p) => p.id));
+const entryOf = (o) => ({ provider: o.provider || 'subscription', model: o.model || '' });
+const sameEntry = (a, b) => a.provider === b.provider && (a.model || '') === (b.model || '');
+// Where a provider keeps its own copy of the conversation: every Claude Code account shares one (the file is
+// copied between login folders), each other app account has its own.
+const holderOf = (prov) => (isEngineKind(prov.kind) ? `engine:${prov.id}` : 'claude');
+
+// Before a turn: stay on the chat's account while it has room, otherwise move to the next usable entry of the
+// fallback order, and back to the chat's own account once its limit has reset. Returns false when the turn waits.
+function chooseAccount(s, text) {
+  const set = getSettings();
+  if (set['failover.enabled'] === false) return true;
+  const cur = entryOf(s.options);
+  const home = s.home || cur;
+  const queue = Array.isArray(set['failover.queue']) ? set['failover.queue'] : [];
+  const ids = providerIds();
+  const exists = (id) => ids.has(id);
+  // a removed provider: getProvider falls back to the first one, as before
+  if (!exists(cur.provider) && !exists(home.provider)) return true;
+  const switchAt = Number(set['failover.switchAt']) || 0.95;
+  if (s.forceTry) {
+    // "Resume now": try the current account even if it is marked as out of its limit
+    s.forceTry = false;
+    return true;
+  }
+  let pick = pickEntry({ home, queue, tried: s.turnTried, state: limitState, switchAt, exists });
+  // nothing below the threshold: an account that is nearly full still beats waiting
+  if (!pick) pick = pickEntry({ home, queue, tried: s.turnTried, state: limitState, switchAt: 2, exists });
+  if (!pick) {
+    startWaiting(s, text, `${providerLabel(cur)} and every account in the fallback order are out of their limits.`);
+    return false;
+  }
+  if (sameEntry(pick, cur)) return true;
+  const st = usable(limitState, cur.provider, Date.now(), switchAt);
+  let why;
+  if (sameEntry(pick, home)) why = `${providerLabel(home)} has its limit back; switched back to it.`;
+  else if (st.why === 'near') why = `${providerLabel(cur)} is at ${Math.round((st.utilization || 0) * 100)}% of its limit; switched to ${providerLabel(pick)}.`;
+  else if (st.why === 'exhausted') why = `${providerLabel(cur)} is out of its limit${st.until ? ` until ${clock(st.until)}` : ''}; switched to ${providerLabel(pick)}.`;
+  else if (s.turnTried.has(cur.provider)) why = `Retrying on ${providerLabel(pick)}.`;
+  else why = `Switched to ${providerLabel(pick)}.`;
+  s.home = sameEntry(pick, home) ? null : home;
+  s.options = { ...s.options, provider: pick.provider, model: pick.model || s.options.model };
+  addItem(s, { kind: 'note', tone: 'warn', failover: { from: cur, to: pick }, text: why });
+  return true;
+}
+
+// A turn ended with "usage limit reached". Marks the account, then retries the turn on the next account.
+// Returns false when failover is off (the error stays as it is).
+function failoverAfterLimit(s, limitText) {
+  const prov = s.options.provider || 'subscription';
+  const until = parseReset(limitText);
+  const e = markExhausted(limitState, prov, { until, reason: 'usage limit reached' });
+  saveLimitState();
+  broadcastLimits();
+  if (getSettings()['failover.enabled'] === false) return false;
+  s.turnTried.add(prov);
+  addItem(s, { kind: 'note', tone: 'warn', text: `${providerLabel(entryOf(s.options))} reached its usage limit${e.until && !e.unknownReset ? ` (resets ${clock(e.until)})` : ''}.` });
+  const base = s.turnPrompt || s.lastUserText || '';
+  const prompt = base.startsWith(RETRY_PREFIX) ? base : `${RETRY_PREFIX}\n\n${base}`;
+  sendRaw(s, prompt, { retry: true });
+  return true;
+}
+
+// Every account is out of its limit: wait for the earliest reset (or retry later), then resume by itself.
+function startWaiting(s, prompt, reason) {
+  const set = getSettings();
+  s.status = 'idle';
+  if (set['failover.wait'] === false) {
+    addItem(s, { kind: 'note', tone: 'error', text: `${reason} Turn on "Wait for the limit and continue" in Settings → AI Accounts & Models to have Mindbase resume by itself.` });
+    if (s.loop?.active) s.loop.active = false;
+    fireWaiters(s, '', { is_error: true, result: reason });
+    emitMeta(s);
+    persistIndex(getProject(s.projectId));
+    return;
+  }
+  const ids = providerIds();
+  const home = s.home || entryOf(s.options);
+  const until = wakeTime({ home, queue: set['failover.queue'] || [], state: limitState, exists: (id) => ids.has(id), retries: s.waitRetries || 0 });
+  s.waitRetries = (s.waitRetries || 0) + 1;
+  s.waiting = { until, reason, prompt, turnPrompt: s.turnPrompt || prompt, at: Date.now() };
+  s.status = 'waiting';
+  addItem(s, { kind: 'note', tone: 'warn', waiting: true, text: `${reason} Waiting for a limit to reset; resuming at ${clock(until)}.` });
+  emitMeta(s);
+  persistIndex(getProject(s.projectId));
+}
+
+function resumeWaiting(s, now = false) {
+  const w = s.waiting;
+  if (!w) return;
+  s.waiting = null;
+  s.status = 'idle';
+  s.turnTried = new Set();
+  s.turnPrompt = w.turnPrompt || w.prompt;
+  if (now) s.forceTry = true;
+  addItem(s, { kind: 'note', tone: 'info', text: now ? 'Resuming now.' : 'A limit has reset; resuming.' });
+  sendRaw(s, w.prompt, { retry: true });
+}
+
+// Public: the waiting card's buttons.
+export function waitAction(projectId, key, action) {
+  const s = sessions.get(key);
+  if (!s || s.projectId !== projectId || !s.waiting) throw httpError(404, 'This chat is not waiting');
+  if (action === 'resume') resumeWaiting(s, true);
+  else {
+    s.waiting = null;
+    s.status = 'idle';
+    s.queue = [];
+    if (s.loop?.active) s.loop.active = false;
+    addItem(s, { kind: 'note', tone: 'warn', text: 'Stopped waiting for the limit.' });
+    emitMeta(s);
+    persistIndex(getProject(projectId));
+  }
+  return meta(s);
+}
+
+// Re-arms chats that were waiting when the app closed, and resumes waits that are due (every 30 s).
+let failoverTimer = null;
+export function startFailover() {
+  if (failoverTimer) return;
+  for (const p of [...listProjects(), { id: QUICK_ID }]) {
+    let full;
+    try {
+      full = getProject(p.id);
+    } catch {
+      continue;
+    }
+    for (const x of readJson(indexFile(full), [])) {
+      if (!x.waiting) continue;
+      try {
+        loadOrCreate(full.id, x.key);
+      } catch {
+        // a broken entry must not stop the others
+      }
+    }
+  }
+  failoverTimer = setInterval(() => {
+    const now = Date.now();
+    for (const s of sessions.values()) {
+      if (!s.waiting || s.waiting.until > now) continue;
+      try {
+        resumeWaiting(s);
+      } catch {
+        // retried on the next tick
+      }
+    }
+  }, 30000);
+  failoverTimer.unref?.();
+}
+
+async function sendRaw(s, text, { retry = false } = {}) {
   const p = getProject(s.projectId);
-  s.status = 'running';
-  s.turnText = '';
+  if (!retry) {
+    s.turnTried = new Set();
+    s.turnPrompt = String(text);
+  }
   s.turnTools = [];
   s.turnSteps = [];
   s.turnSkills = [];
-  s.lastUserText = String(text).slice(0, 6000);
+  s.turnLimited = null;
+  s.turnRejected = false;
+  if (!chooseAccount(s, text)) return;
+  s.status = 'running';
+  s.turnText = '';
+  s.lastUserText = String(s.turnPrompt || text).slice(0, 6000);
   emitMeta(s);
-  if (!s.proc || s.sig !== signature(p, s.options, s.pick)) {
+  let prov;
+  try {
+    prov = getProvider(s.options.provider);
+  } catch (e) {
+    s.status = 'idle';
+    addItem(s, { kind: 'note', tone: 'error', text: e.message });
+    emitMeta(s);
+    return;
+  }
+  const engine = isEngineKind(prov.kind);
+  if (engine) {
+    // a Claude process from earlier turns of this chat is not needed while another app answers
+    if (s.proc) {
+      s.killedOnPurpose = true;
+      s.proc.kill();
+      s.proc = null;
+    }
+  } else if (!s.proc || s.sig !== signature(p, s.options, s.pick)) {
     if (s.proc) {
       s.killedOnPurpose = true;
       s.proc.kill();
@@ -549,7 +834,141 @@ async function sendRaw(s, text) {
       addItem(s, { kind: 'checkpoint', commit: cp.commit, changed: cp.changed });
     }
   }
-  write(s, { type: 'user', message: { role: 'user', content: text } });
+  s.turnHolder = holderOf(prov);
+  if (engine) return startEngineTurn(s, text, prov);
+  // A Claude conversation that is new, or that missed turns answered by another app, gets them as text.
+  let content = text;
+  if (!s.claudeSessionId) {
+    const history = transferHistory(s, prov);
+    if (history) content = `Earlier in this conversation (it ran on another AI account; continue from here):\n${history}\n\n---\n\n${text}`;
+  } else {
+    const gap = missedTurns(s, 'claude');
+    if (gap) content = `Meanwhile this conversation continued on another AI app:\n${gap}\n\n---\n\n${text}`;
+  }
+  write(s, { type: 'user', message: { role: 'user', content } });
+}
+
+// The chat's messages as plain text, oldest first, without the message being sent now.
+// `since`: only items after this time; `maxChars`: trimmed from the oldest side.
+function historyText(s, { since = null, maxChars = 12000, perItem = 1500 } = {}) {
+  let items = [];
+  try {
+    items = getTranscript(s.projectId, s.key);
+  } catch {
+    return '';
+  }
+  const lines = [];
+  for (const it of items) {
+    if (since && !(it.ts > since)) continue;
+    if (it.kind === 'user' && !it.auto) lines.push({ user: true, text: `User: ${String(it.shown || it.text || '').slice(0, perItem)}` });
+    else if (it.kind === 'assistant' && !it.parent) {
+      const t = (it.blocks || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+      if (t) lines.push({ user: false, text: `Assistant: ${t.slice(0, perItem)}` });
+    }
+  }
+  while (lines.length && lines[lines.length - 1].user) lines.pop(); // the message(s) being sent now
+  let out = '';
+  for (const l of lines.reverse()) {
+    if (out.length + l.text.length > maxChars) break;
+    out = `${l.text}\n\n${out}`;
+  }
+  return out.trim();
+}
+
+// The last messages of this chat, for an app that starts without its own copy of the conversation.
+function recentHistory(s) {
+  return historyText(s);
+}
+
+// What to give an app that starts this conversation fresh: the whole transcript (context mode "full", trimmed
+// to ~60% of the model's context window) or the last messages (mode "summary").
+function transferHistory(s, prov) {
+  if (getSettings()['failover.context'] === 'summary') return recentHistory(s);
+  const chars = Math.floor(contextTokens(prov.id, s.options.model) * 0.6 * 3.5);
+  return historyText(s, { maxChars: Math.max(12000, chars), perItem: 20000 });
+}
+
+// Turns another app answered since this conversation store last did.
+function missedTurns(s, holder) {
+  const since = s.holderAt?.[holder];
+  if (!since) return '';
+  const others = Object.entries(s.holderAt || {}).some(([h, at]) => h !== holder && at > since);
+  if (!others) return '';
+  return historyText(s, { since, maxChars: 60000, perItem: 6000 });
+}
+
+// One turn on a non-Claude engine (Codex, Gemini CLI, Copilot CLI, Qwen Code).
+async function startEngineTurn(s, text, prov) {
+  const p = getProject(s.projectId);
+  const kind = prov.kind;
+  s.providerKind = kind;
+  const req = s.options.model;
+  const model = req && !['opus', 'sonnet', 'haiku', 'fable'].includes(req) ? req : 'default';
+  // resume only this account's own conversation (a second Codex account cannot see the first one's)
+  const own = s.engine && (s.engine.provider ? s.engine.provider === prov.id : s.engine.kind === kind && prov.id === kind);
+  const resumeId = own && kind !== 'copilot' ? s.engine.id : null;
+  let prompt = text;
+  if (!resumeId) {
+    const history = transferHistory(s, prov);
+    prompt = `${projectPrompt(p, true)}\n\n${history ? `Earlier in this conversation:\n${history}\n\n` : ''}---\n\n${text}`;
+  } else {
+    const gap = missedTurns(s, holderOf(prov));
+    if (gap) prompt = `Meanwhile this conversation continued on another AI app:\n${gap}\n\n---\n\n${text}`;
+  }
+  s.init = { model: model === 'default' ? `${ACCOUNTS[kind].app} (default model)` : model, tools: [], skills: [], plugins: [], mcp_servers: [], slash_commands: [] };
+  emitMeta(s);
+  let msgId = randomUUID();
+  const onEvent = (e) => {
+    switch (e.t) {
+      case 'session':
+        s.engine = { kind, id: e.id, provider: prov.id };
+        break;
+      case 'delta':
+        broadcast({ t: 'delta', key: s.key, msgId, index: 0, kind: 'text', text: e.text });
+        break;
+      case 'text':
+        s.turnText += `${e.text}\n`;
+        addItem(s, { kind: 'assistant', msgId, parent: null, blocks: [{ type: 'text', text: e.text }] });
+        msgId = randomUUID();
+        break;
+      case 'thinking':
+        addItem(s, { kind: 'assistant', msgId: randomUUID(), parent: null, blocks: [{ type: 'thinking', text: e.text }] });
+        break;
+      case 'tool': {
+        const i = e.input || {};
+        (s.turnTools ||= []).push(e.name);
+        (s.turnSteps ||= []).push(`${e.name}: ${String(i.command || i.file_path || i.path || i.query || '').replace(/\s+/g, ' ').slice(0, 140)}`);
+        addItem(s, { kind: 'assistant', msgId: randomUUID(), parent: null, blocks: [{ type: 'tool_use', id: e.id, name: e.name, input: i }] });
+        break;
+      }
+      case 'toolResult':
+        addItem(s, { kind: 'tool_result', parent: null, results: [{ tool_use_id: e.id, is_error: !!e.isError, text: e.text || '' }] });
+        break;
+      case 'note':
+        addItem(s, { kind: 'note', tone: e.tone || 'info', text: e.text });
+        break;
+      case 'done': {
+        s.engineRun = null;
+        const u = e.usage || {};
+        s.context = (u.in || 0) + (u.cacheRead || 0);
+        if (u.in || u.out || u.cacheRead) recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: kind, models: { [e.model || kind]: { in: u.in || 0, out: u.out || 0, cacheRead: u.cacheRead || 0, cacheWrite: 0, cost: 0 } } });
+        if (e.isError && e.error) addItem(s, { kind: 'note', tone: e.error === 'Interrupted' ? 'warn' : 'error', text: `${ACCOUNTS[kind].app}: ${e.error}` });
+        setTimeout(() => turnEndHook(s.projectId), 0);
+        onResult(s, { subtype: e.isError ? 'error_during_execution' : 'success', is_error: !!e.isError, result: e.error || '', duration_ms: e.durationMs, num_turns: 1, total_cost_usd: 0, usage: { output_tokens: u.out || 0 }, errors: null });
+        break;
+      }
+      default:
+        break;
+    }
+  };
+  try {
+    s.engineRun = await runEngineTurn(kind, { model, prompt, cwd: p.dir, permissionMode: s.options.permissionMode, resumeId, env: accountEnv(kind, prov.configDir) }, onEvent);
+  } catch (e) {
+    s.engineRun = null;
+    s.status = 'idle';
+    addItem(s, { kind: 'note', tone: 'error', text: e.message });
+    emitMeta(s);
+  }
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -578,14 +997,19 @@ export function send(projectId, key, body) {
   const mo = body.modeOptions || {};
   if (mode === 'loop' && !String(mo.goal || '').trim()) throw httpError(400, 'A loop needs a goal');
   if (mode !== 'loop' && !text) throw httpError(400, 'Write a message');
-  if (s.status === 'running' || s.status === 'permission') {
-    if (mode !== 'chat') throw httpError(409, 'Claude is still working. Wait or stop it.');
-    addItem(s, { kind: 'user', text, mode, queued: true });
-    s.queue.push(text);
+  if (s.status === 'running' || s.status === 'permission' || s.status === 'waiting') {
+    if (mode !== 'chat') throw httpError(409, s.status === 'waiting' ? 'The chat is waiting for a usage limit to reset. Resume or cancel the wait first.' : 'The AI is still working. Wait or stop it.');
+    const it = addItem(s, { kind: 'user', text, mode, queued: true });
+    s.queue.push({ id: it.id, text });
     emitMeta(s);
     return meta(s);
   }
-  if (body.options) s.options = { ...s.options, ...body.options };
+  if (body.options) {
+    // a model the user picked replaces the one a fallback switch was going back to
+    if (body.options.provider && !sameEntry(entryOf(body.options), entryOf(s.options))) s.home = null;
+    s.options = { ...s.options, ...body.options };
+  }
+  if (body.planKickoff) s.planKickoff = true;
   if (mode === 'plan') s.options.permissionMode = 'plan';
   else if (s.options.permissionMode === 'plan' && body.options?.permissionMode !== 'plan') {
     s.options.permissionMode = getProject(projectId).config.defaults.permissionMode || 'acceptEdits';
@@ -611,7 +1035,13 @@ export function send(projectId, key, body) {
 
 // Auto-pick runs once per conversation (or on request), before the first turn that needs it.
 async function startTurn(s, prompt, task, repick) {
-  if (s.options.autoPick && (!s.pick || repick)) {
+  let engine = false;
+  try {
+    engine = isEngineKind(getProvider(s.options.provider).kind);
+  } catch {
+    // sendRaw reports a missing provider
+  }
+  if (s.options.autoPick && !engine && (!s.pick || repick)) {
     s.status = 'running';
     broadcast({ t: 'transient', key: s.key, text: 'Choosing skills and plugins for this task…' });
     emitMeta(s);
@@ -702,22 +1132,90 @@ export function answerPermission(projectId, key, reqId, decision) {
       response.updatedPermissions = [{ type: 'setMode', mode, destination: 'session' }];
       s.options.permissionMode = mode;
       s.sig = signature(getProject(projectId), s.options, s.pick);
+      if (s.planKickoff) {
+        // The first chat of a new project only plans. After approval it saves the plan and stops; a fresh chat
+        // executes it, so the long planning talk is not carried along as context.
+        s.handoff = { plan: planText(req.input) };
+        write(s, { type: 'control_request', request_id: randomUUID(), request: { subtype: 'set_permission_mode', mode: 'acceptEdits' } });
+        response = {
+          behavior: 'deny',
+          message:
+            'The user APPROVED this plan. Do not implement anything in this chat: a fresh chat will execute the plan. Now only save the approved plan to PROJECT.md in its current format (main goal with a done criterion, goals with subtasks, order of work) and create the first memory notes. Then stop with one short sentence.',
+        };
+      }
     }
   } else {
     response = { behavior: 'deny', message: decision.message || 'The user declined in Mindbase.' };
   }
   write(s, { type: 'control_response', response: { subtype: 'success', request_id: reqId, response } });
-  addItem(s, { kind: 'note', tone: decision.allow ? 'info' : 'warn', text: `${decision.allow ? 'Allowed' : 'Denied'}: ${req.display}` });
+  if (s.handoff && req.tool === 'ExitPlanMode') addItem(s, { kind: 'note', tone: 'good', text: 'Plan approved. The AI saves it to PROJECT.md, then a fresh chat executes it.' });
+  else addItem(s, { kind: 'note', tone: decision.allow ? 'info' : 'warn', text: `${decision.allow ? 'Allowed' : 'Denied'}: ${req.display}` });
   s.status = s.pending.size ? 'permission' : 'running';
   emitMeta(s);
 }
 
+// The plan from an ExitPlanMode request: inline text, or the plan file newer CLI versions write.
+function planText(input = {}) {
+  if (input.plan) return String(input.plan);
+  const f = input.planFilePath || input.plan_file_path || input.filePath;
+  return f ? readText(f) : '';
+}
+
+// Ends the planning chat and starts "Execute plan" with only the approved plan (PROJECT.md and the memory come
+// with the system prompt as in every chat). The UI opens the new chat.
+function handoffPlan(s) {
+  const plan = s.handoff?.plan || '';
+  s.handoff = null;
+  s.planKickoff = false;
+  const p = getProject(s.projectId);
+  if (!/^Plan: /.test(s.title)) s.title = `Plan: ${s.title}`.slice(0, 90);
+  if (s.proc) {
+    s.killedOnPurpose = true;
+    s.proc.kill();
+  }
+  const t = loadOrCreate(s.projectId, null);
+  const def = { ...p.config.defaults };
+  if (!def.permissionMode || def.permissionMode === 'plan') def.permissionMode = 'acceptEdits';
+  t.options = { ...def, provider: def.provider || s.options.provider, model: def.model || s.options.model };
+  t.title = 'Execute plan';
+  const prompt = `${plan.trim() ? `The approved plan:\n\n${plan.trim()}\n\n` : ''}Execute this plan. PROJECT.md holds the goals; update statuses as you go.`;
+  addItem(s, { kind: 'note', tone: 'good', openSession: t.key, text: 'Plan saved. Execution continues in a new chat, "Execute plan", which starts with only the approved plan, PROJECT.md and the memory.' });
+  addItem(t, { kind: 'user', text: prompt, mode: 'chat', shown: 'Execute the approved plan.' });
+  startTurn(t, prompt, plan || 'Execute the plan from PROJECT.md');
+  persistIndex(p);
+  broadcast({ t: 'openChat', projectId: s.projectId, key: t.key });
+}
+
 export function interrupt(projectId, key) {
   const s = sessions.get(key);
+  if (s?.waiting) {
+    waitAction(projectId, key, 'cancel');
+    return;
+  }
+  if (s?.engineRun) {
+    if (s.loop) s.loop.active = false;
+    s.queue = [];
+    s.engineRun.kill();
+    emitMeta(s);
+    return;
+  }
   if (!s || !s.proc) throw httpError(404, 'The session is not running');
   if (s.loop) s.loop.active = false;
   s.queue = [];
   write(s, { type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } });
+  emitMeta(s);
+}
+
+// Send a queued message now: it goes first, the running turn is interrupted and the queue then continues from it.
+export function sendQueuedNow(projectId, key, itemId) {
+  const s = sessions.get(key);
+  const i = s ? s.queue.findIndex((q) => q.id === itemId) : -1;
+  if (i < 0) throw httpError(404, 'That message is no longer queued');
+  if (s.status === 'waiting') throw httpError(409, 'The chat is waiting for a usage limit to reset. Resume or cancel the wait first.');
+  s.queue.unshift(...s.queue.splice(i, 1));
+  if (s.engineRun) s.engineRun.kill();
+  else if (s.proc) write(s, { type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } });
+  else throw httpError(404, 'The session is not running');
   emitMeta(s);
 }
 
@@ -731,6 +1229,8 @@ export function stopLoop(projectId, key) {
 
 export function closeSession(projectId, key) {
   const s = sessions.get(key);
+  if (s?.waiting) waitAction(projectId, key, 'cancel');
+  s?.engineRun?.kill();
   if (s?.proc) {
     s.killedOnPurpose = true;
     s.proc.kill();
@@ -750,6 +1250,7 @@ export function renameSession(projectId, key, title) {
 
 export function setSessionOptions(projectId, key, options) {
   const s = loadOrCreate(projectId, key);
+  if (options?.provider && !sameEntry(entryOf(options), entryOf(s.options))) s.home = null;
   s.options = { ...s.options, ...options };
   flushYolo(s);
   emitMeta(s);
@@ -759,6 +1260,7 @@ export function setSessionOptions(projectId, key, options) {
 
 export function shutdownAll() {
   for (const s of sessions.values()) {
+    s.engineRun?.kill();
     if (s.proc) {
       s.killedOnPurpose = true;
       s.proc.kill();

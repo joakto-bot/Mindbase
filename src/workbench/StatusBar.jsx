@@ -1,10 +1,11 @@
-// Status bar: project/remote, git branch and sync, Claude activity and limits on the left; cursor,
+// Status bar: project/remote, git branch and sync, AI activity and limits on the left; cursor,
 // language, model and notifications on the right.
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { useWB } from './wb.jsx';
 import { I, LANG_LABEL } from './parts.jsx';
+import { useProviderName } from '../components/Models.jsx';
 
 export const LIMIT_NAMES ={ five_hour: '5-hour window', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', default: 'Plan' };
 
@@ -13,6 +14,9 @@ export default function StatusBar() {
   const wb = useWB();
   const [git, setGit] = useState(null);
   const pid = wb.projectId;
+  const providerName = useProviderName();
+  // the AI this project's chats start with (falls back to the first connected provider)
+  const aiName = providerName(wb.project?.config?.defaults?.provider);
   useEffect(() => {
     if (!pid) return setGit(null);
     api.get(`/api/projects/${pid}/git`).then(setGit).catch(() => setGit(null));
@@ -57,9 +61,9 @@ export default function StatusBar() {
           </button>
         )}
         {(running > 0 || waiting > 0) && (
-          <button className="sitem claude" onClick={() => wb.revealView('chats')} title="Claude sessions in this project">
+          <button className="sitem claude" onClick={() => wb.revealView('chats')} title="AI chats in this project">
             <I name={waiting ? 'bell-dot' : 'loading'} className={waiting ? '' : 'codicon-modifier-spin'} />
-            {waiting ? `${waiting} waiting for you` : `Claude working${running > 1 ? ` (${running})` : ''}`}
+            {waiting ? `${waiting} waiting for you` : `AI working${running > 1 ? ` (${running})` : ''}`}
           </button>
         )}
       </div>
@@ -81,8 +85,8 @@ export default function StatusBar() {
             <I name={limitBad ? 'warning' : 'dashboard'} /> {limitBad ? `Limit: ${String(limitBad[1].status).replace(/_/g, ' ')}` : 'Plan OK'}
           </button>
         )}
-        <button className="sitem claude" title="Models and providers" onClick={() => wb.openEditor('settings', { section: 'models' })}>
-          <I name="sparkle" /> Claude
+        <button className="sitem claude" title="AI accounts, models and providers" onClick={() => wb.openEditor('settings', { section: 'models' })}>
+          <I name="sparkle" /> {aiName}
         </button>
         <button className="sitem" title="Toggle Light/Dark Theme" onClick={() => wb.runCommand('workbench.action.toggleTheme')}>
           <I name={state.settings.theme === 'light' ? 'color-mode' : 'color-mode'} />

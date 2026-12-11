@@ -16,7 +16,7 @@ Complexity levels: 1 Bare (deliberately naive, almost no design), 2 Simple, 3 Pr
 
 | id | name | level | frame | best for | recommended styles | what it is |
 |---|---|---|---|---|---|---|
-| `classic` | Classic landing | 2 | stack | studio, agency, saas, startup, local, consulting | `editorial` `studio` `swiss` `saas-clean` | Navigation, a split hero, proof, features, work, a testimonial and a call to action. The dependable default. |
+| `classic` | Classic landing | 2 | stack | studio, agency, saas, startup, local, consulting | `swiss` `studio` `editorial` `saas-clean` | Navigation, a split hero, proof, features, work, a testimonial and a call to action. The dependable default. |
 | `saas` | SaaS product page | 3 | stack | saas, startup, app, ai, b2b, devtool | `saas-clean` `cinema-dark` `gradient-mesh` `glass-aurora` | Announcement bar, centred hero, logos, a bento feature grid, metrics, pricing and FAQ. Built to convert. |
 | `plain-page` | Plain page | 1 | narrow | personal, notice, draft, docs, blog | `browser-default` `bare-minimum` `markdown` `plain-print` | One narrow column of text and nothing else. The simplest page that can possibly work. |
 | `personal` | Personal homepage | 1 | narrow | personal, resume, writer, developer, designer | `bare-minimum` `mono-minimal` `e-ink` `typewriter` | Hello, who I am, where to find me, what I wrote lately. A home on the web in one column. |

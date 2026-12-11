@@ -1,9 +1,9 @@
 {
   "id": "designer",
   "name": "Designer",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "bundled": true,
-  "description": "Design web pages visually: 42 layouts and 91 styles from bare HTML to glass and motion, a fast search that understands English and Polish, a section library, in-place editing, device previews, standalone HTML export, and Claude as copywriter and art director.",
+  "description": "Design web pages visually: 42 layouts and 91 styles from bare HTML to glass and motion, a fast search that understands English and Polish, a section library, in-place editing, device previews, standalone HTML export, comments pinned to any element that Claude resolves in one go, a design check that flags what makes pages look AI-made, and Claude as copywriter and art director.",
   "author": "Mindbase",
   "icon": "symbol-color",
   "contributes": {
@@ -204,7 +204,7 @@
           "default": "auto"
         }
       ],
-      "prompt": "Design {{page}}. Layout: {{layout}}. Style: {{style}}. {{text}}\nUse the designer skill: when layout or style is auto, pick the best match from CATALOG.md for this page and say why in one line. Write designs/<short-name>.design.json in its format; set brand.name to the product, company or person the page is for (use {brand} in text instead of repeating the name), with specific, credible copy for the project {{project.name}} (main goal: {{project.mainGoal}}). Then tell me the path so I can open it in the Designer."
+      "prompt": "Design {{page}}. Layout: {{layout}}. Style: {{style}}. {{text}}\nUse the designer skill: when layout or style is auto, pick the best match from CATALOG.md for this page and say why in one line. Write designs/<short-name>.design.json in its format; set brand.name to the product, company or person the page is for (use {brand} in text instead of repeating the name), with specific, credible copy for the project {{project.name}} (main goal: {{project.mainGoal}}). Before you finish, replace every sample text and go through the skill's “Avoid the AI look” list. Then tell me the path so I can open it in the Designer."
     }
   ],
   "skills": [

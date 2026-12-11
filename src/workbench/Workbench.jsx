@@ -172,7 +172,7 @@ export default function Workbench() {
       { id: 'workbench.action.quickOpen', title: 'Go to File...', category: 'Go', run: () => (needProject(), wb.setQuick({ mode: 'files' })) },
       { id: 'workbench.action.toggleSidebarVisibility', title: 'Toggle Primary Side Bar Visibility', category: 'View', run: () => setLayout((l) => ({ sidebar: !l.sidebar })) },
       { id: 'workbench.action.togglePanel', title: 'Toggle Panel Visibility', category: 'View', run: () => wb.togglePanel() },
-      { id: 'workbench.action.toggleAuxiliaryBar', title: 'Toggle Claude Chat (Secondary Side Bar)', category: 'View', run: () => setLayout((l) => ({ aux: !l.aux })) },
+      { id: 'workbench.action.toggleAuxiliaryBar', title: 'Toggle AI Chat (Secondary Side Bar)', category: 'View', run: () => setLayout((l) => ({ aux: !l.aux })) },
       { id: 'workbench.action.terminal.toggle', title: 'Toggle Terminal', category: 'Terminal', run: () => wb.togglePanel('terminal') },
       { id: 'workbench.action.terminal.new', title: 'Create New Terminal', category: 'Terminal', run: () => (setLayout({ panel: true, panelTab: 'terminal' }), window.dispatchEvent(new CustomEvent('mb:new-terminal'))) },
       { id: 'workbench.view.explorer', title: 'Show Explorer', category: 'View', run: () => wb.revealView('explorer') },
@@ -180,7 +180,7 @@ export default function Workbench() {
       { id: 'workbench.view.scm', title: 'Show Source Control', category: 'View', run: () => wb.revealView('scm') },
       { id: 'workbench.view.extensions', title: 'Show Extensions', category: 'View', run: () => wb.revealView('extensions') },
       { id: 'workbench.view.memory', title: 'Show Memory', category: 'View', run: () => wb.revealView('memory') },
-      { id: 'workbench.view.chats', title: 'Show Claude Chats', category: 'View', run: () => wb.revealView('chats') },
+      { id: 'workbench.view.chats', title: 'Show AI Chats', category: 'View', run: () => wb.revealView('chats') },
       { id: 'workbench.view.projects', title: 'Show Projects', category: 'View', run: () => wb.revealView('projects') },
       { id: 'workbench.action.closeActiveEditor', title: 'Close Editor', category: 'View', run: () => wb.active && wb.closeEditor(wb.active) },
       { id: 'workbench.action.closeAllEditors', title: 'Close All Editors', category: 'View', run: () => wb.closeAll() },
@@ -243,20 +243,20 @@ export default function Workbench() {
       { id: 'project.settings', title: 'Project Settings', category: 'Project', run: () => (needProject(), wb.openEditor('settings', { section: 'project' })) },
       { id: 'project.plugins', title: 'Choose Plugins and Skills for This Project', category: 'Project', run: () => (needProject(), wb.openEditor('projectExtensions')) },
       { id: 'project.revealInExplorer', title: 'Reveal Project Folder in File Explorer', category: 'Project', run: () => (needProject(), api.post('/api/open', { app: 'explorer', path: project.dir })) },
-      { id: 'claude.newChat', title: 'New Chat', category: 'Claude', run: () => (wb.setChatKey(null), wb.focusChat()) },
+      { id: 'claude.newChat', title: 'New Chat', category: 'AI', run: () => (wb.setChatKey(null), wb.focusChat()) },
       {
         id: 'claude.quickChat',
         title: 'New Quick Chat (No Project)',
-        category: 'Claude',
+        category: 'AI',
         run: () => (wb.newQuickChat(), wb.focusChat()),
       },
-      { id: 'claude.focusChat', title: 'Focus Chat Input', category: 'Claude', run: () => wb.focusChat() },
-      { id: 'claude.plan', title: 'Plan a Task...', category: 'Claude', run: () => wb.focusChat({ mode: 'plan' }) },
-      { id: 'claude.loop', title: 'Start a Loop Toward a Goal...', category: 'Claude', run: () => (needProject(), wb.focusChat({ mode: 'loop' })) },
-      { id: 'claude.research', title: 'Deep Research...', category: 'Claude', run: () => wb.focusChat({ mode: 'research' }) },
-      { id: 'claude.swarm', title: 'Run an Agent Swarm...', category: 'Claude', run: () => (needProject(), wb.focusChat({ mode: 'swarm' })) },
-      { id: 'claude.openChatInEditor', title: 'Open Current Chat in Editor', category: 'Claude', run: () => wb.chatKey && wb.openEditor('chat', { key: wb.chatKey, quick: wb.chatScope === 'quick' || undefined }) },
-      { id: 'claude.models', title: 'Models and Providers', category: 'Claude', run: () => wb.openEditor('settings', { section: 'models' }) },
+      { id: 'claude.focusChat', title: 'Focus Chat Input', category: 'AI', run: () => wb.focusChat() },
+      { id: 'claude.plan', title: 'Plan a Task...', category: 'AI', run: () => wb.focusChat({ mode: 'plan' }) },
+      { id: 'claude.loop', title: 'Start a Loop Toward a Goal...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'loop' })) },
+      { id: 'claude.research', title: 'Deep Research...', category: 'AI', run: () => wb.focusChat({ mode: 'research' }) },
+      { id: 'claude.swarm', title: 'Run an Agent Swarm...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'swarm' })) },
+      { id: 'claude.openChatInEditor', title: 'Open Current Chat in Editor', category: 'AI', run: () => wb.chatKey && wb.openEditor('chat', { key: wb.chatKey, quick: wb.chatScope === 'quick' || undefined }) },
+      { id: 'claude.models', title: 'AI Accounts, Models and Providers', category: 'AI', run: () => wb.openEditor('settings', { section: 'models' }) },
       { id: 'claude.aiPlugins', title: 'AI Plugins and Skills (All Settings)', category: 'Preferences', run: () => wb.openEditor('settings', { section: 'ai' }) },
       { id: 'vscodium.open', title: 'Open Project in Mindbase Code (VS Code Extensions)', category: 'Editor', run: () => (needProject(), wb.openEditor('vscodium')) },
       { id: 'automations.open', title: 'Automations: Schedules, Heartbeat and Phone Gateway', category: 'Automations', run: () => wb.openEditor('automations') },
@@ -285,7 +285,7 @@ export default function Workbench() {
       { id: 'workbench.action.reloadWindow', title: 'Reload Window', category: 'Developer', run: () => (window.mbDesktop ? window.mbDesktop.reload() : location.reload()) },
       { id: 'workbench.action.toggleDevTools', title: 'Toggle Developer Tools', category: 'Developer', run: () => window.mbDesktop?.devtools() },
       { id: 'workbench.action.quit', title: 'Exit', category: 'File', run: () => (window.mbDesktop ? window.mbDesktop.quit() : window.close()) },
-      { id: 'extensions.catalog', title: 'Browse Claude Code Plugin Catalog', category: 'Extensions', run: () => wb.openEditor('catalog') },
+      { id: 'extensions.catalog', title: 'Browse Plugin Catalog (Claude Code)', category: 'Extensions', run: () => wb.openEditor('catalog') },
       {
         id: 'extensions.create',
         title: 'Create New Mindbase Extension...',
@@ -342,9 +342,9 @@ export default function Workbench() {
               ) : (
                 <div className="view-empty" style={{ paddingTop: 40 }}>
                   <div className="row" style={{ color: 'var(--wb-fg-strong)', fontSize: 14 }}>
-                    <I name="sparkle" className="spark" /> Claude
+                    <I name="sparkle" className="spark" /> AI
                   </div>
-                  <span>Starting Claude…</span>
+                  <span>Starting the AI chat…</span>
                 </div>
               )}
             </aside>

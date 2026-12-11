@@ -1,29 +1,51 @@
-// Model providers: the Claude subscription (default), OpenRouter (key or OAuth login, includes free models),
-// local Ollama, an Anthropic API key, or any Anthropic-compatible endpoint. A provider only changes the environment
-// of the `claude` process, so every mode, tool, plugin and skill keeps working the same way.
+// Model providers. Two families:
+// - Subscription accounts (accounts.mjs): AI apps signed in with a plan, i.e. Claude Code (Claude Pro/Max), Codex
+//   (ChatGPT), Gemini CLI (Google), GitHub Copilot CLI and Qwen Code. Each can be added, signed in, switched to
+//   another account, signed out and removed. Non-Claude accounts run chats through engines.mjs.
+// - API providers for Claude Code: OpenRouter (key or OAuth login, includes free models), local Ollama, an
+//   Anthropic API key, or any Anthropic-compatible endpoint. They only change the environment of the `claude`
+//   process, so every mode, tool, plugin and skill keeps working the same way.
 // Keys are encrypted with Windows DPAPI (CurrentUser) and decrypted only in memory when a session starts.
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DATA_DIR, readJson, writeJson } from './util.mjs';
 import { httpError } from './projects.mjs';
+import { ACCOUNTS, isEngineKind, logout as accountLogout, login as accountLogin, switchAccount as accountSwitch, accountStatus, accountEnv, prepareAccountDir, supportsMultiple } from './accounts.mjs';
+import { askOnce } from './engines.mjs';
+import { BRIDGE_TOKEN } from './openai-bridge.mjs';
 
 const FILE = join(DATA_DIR, 'providers.json');
 const SECRETS = join(DATA_DIR, 'secrets.json');
+const META = join(DATA_DIR, 'providers-meta.json'); // { claudeRemoved: bool, limits: per-account limit state (failover.mjs) }
+const ACCOUNTS_DIR = join(DATA_DIR, 'accounts'); // login folders of extra accounts (a second Claude, a second Codex…)
 
 export const KINDS = {
-  subscription: { label: 'Claude subscription (account)', help: 'Your monthly plan through the signed-in Claude Code. Best quality, no extra cost.', needsKey: false },
+  subscription: { label: 'Claude (subscription)', help: 'Your Claude Pro or Max plan through the signed-in Claude Code. Full support for plugins, skills, MCP and permission prompts.', needsKey: false, account: true },
+  codex: { label: 'ChatGPT (Codex CLI)', help: 'Your ChatGPT Plus, Pro or Business plan through the OpenAI Codex CLI. Runs commands and edits files on its own; Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  gemini: { label: 'Google Gemini (Gemini CLI)', help: 'Sign in with a Google account: a free daily quota, more with Google AI Pro or Ultra. Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  copilot: { label: 'GitHub Copilot (Copilot CLI)', help: 'Your GitHub Copilot subscription with its models (GPT, Claude, Gemini). Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  qwen: { label: 'Qwen Code', help: 'Sign in with a free Qwen account (a daily request quota). Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
   openrouter: { label: 'OpenRouter', help: '400+ models with one key, including free ones (marked ":free"). Sign in with your account or paste a key.', baseUrl: 'https://openrouter.ai/api', needsKey: true },
   ollama: { label: 'Ollama (local, free)', help: 'Models running on this computer. Needs Ollama 0.14+ and a downloaded model that supports tools.', baseUrl: 'http://localhost:11434', needsKey: false },
   anthropic: { label: 'Anthropic API key', help: 'Pay per token from the Anthropic Console instead of the subscription.', needsKey: true },
-  custom: { label: 'Custom endpoint', help: 'Any Anthropic-compatible gateway (LiteLLM, vLLM, LM Studio, a company proxy).', needsKey: false },
+  openai: { label: 'OpenAI-compatible API', help: 'Any API in the OpenAI chat format: NVIDIA, Groq, DeepSeek, Mistral, Together, Fireworks, LM Studio. Mindbase translates it for you, nothing else to install.', needsKey: false },
+  custom: { label: 'Custom endpoint (Anthropic format)', help: 'A gateway that speaks the Anthropic Messages API (LiteLLM, vLLM, a company proxy). For OpenAI-format APIs pick "OpenAI-compatible API".', needsKey: false },
 };
 
-const SUBSCRIPTION = { id: 'subscription', kind: 'subscription', name: 'Claude subscription', builtin: true };
+// The Claude account keeps the id "subscription" (projects and chats store it). It is on by default and can be
+// removed like any other provider; a chat that still names it then runs on the first remaining provider.
+const SUBSCRIPTION = { id: 'subscription', kind: 'subscription', name: 'Claude', builtin: true };
+
+const claudeRemoved = () => !!readJson(META, {}).claudeRemoved;
+function setClaudeRemoved(v) {
+  writeJson(META, { ...readJson(META, {}), claudeRemoved: !!v });
+}
 
 function load() {
-  const list = readJson(FILE, []);
-  return [SUBSCRIPTION, ...list.filter((p) => p.id !== 'subscription')];
+  const list = readJson(FILE, []).filter((p) => p.id !== 'subscription' && KINDS[p.kind]);
+  const name = readJson(META, {}).claudeName;
+  return [...(claudeRemoved() ? [] : [name ? { ...SUBSCRIPTION, name } : SUBSCRIPTION]), ...list];
 }
 function store(list) {
   writeJson(FILE, list.filter((p) => !p.builtin));
@@ -31,15 +53,88 @@ function store(list) {
 
 export function listProviders() {
   const secrets = readJson(SECRETS, {});
-  return load().map((p) => ({ ...p, hasKey: !!secrets[p.id], kindLabel: KINDS[p.kind]?.label, help: KINDS[p.kind]?.help }));
+  return load().map((p) => ({ ...p, hasKey: !!secrets[p.id], kindLabel: KINDS[p.kind]?.label, help: KINDS[p.kind]?.help, account: !!KINDS[p.kind]?.account, engine: !!KINDS[p.kind]?.engine }));
 }
 
+// The provider to run with. An unknown or removed id falls back to the first provider in the list.
 export function getProvider(id) {
-  return load().find((p) => p.id === (id || 'subscription')) || SUBSCRIPTION;
+  const list = load();
+  const p = list.find((x) => x.id === (id || 'subscription')) || list[0];
+  if (!p) throw httpError(400, 'No AI is connected. Add an account or a provider in Settings → AI Accounts & Models.');
+  return p;
 }
+
+// Adds a subscription account (Claude, Codex, Gemini, Copilot, Qwen) to the providers. The first account of an
+// app keeps the app's id and default login; `another` adds one more (Claude and Codex only) with its own login
+// folder, an id like "subscription-2" and a name the user can change.
+export function addAccount(kind, { another = false, name = '' } = {}) {
+  if (!ACCOUNTS[kind]) throw httpError(400, 'Unknown account');
+  if (another) {
+    if (!supportsMultiple(kind)) throw httpError(400, `${ACCOUNTS[kind].app} keeps one sign-in per Windows user, so Mindbase cannot add a second account of it.`);
+    const list = load();
+    let n = 2;
+    while (list.some((p) => p.id === `${kind}-${n}`)) n += 1;
+    const id = `${kind}-${n}`;
+    const configDir = join(ACCOUNTS_DIR, id);
+    prepareAccountDir(kind, configDir);
+    const base = kind === 'subscription' ? 'Claude' : KINDS[kind].label.replace(/ \(.*\)$/, '');
+    store([...list, { id, kind, name: String(name || `${base} ${n}`).slice(0, 60), configDir, models: {}, extraModels: [] }]);
+    return listProviders().find((x) => x.id === id);
+  }
+  if (kind === 'subscription') {
+    setClaudeRemoved(false);
+    return listProviders().find((x) => x.id === 'subscription');
+  }
+  const list = load();
+  if (!list.some((p) => p.id === kind)) store([...list, { id: kind, kind, name: KINDS[kind].label.replace(/ \(.*\)$/, ''), models: {}, extraModels: [] }]);
+  return listProviders().find((x) => x.id === kind);
+}
+
+export function renameProvider(id, name) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  const n = String(name || '').trim().slice(0, 60);
+  if (!p || !n) throw httpError(400, 'Nothing to rename');
+  if (p.builtin) {
+    writeJson(META, { ...readJson(META, {}), claudeName: n });
+  } else {
+    p.name = n;
+    store(list);
+  }
+  return listProviders().find((x) => x.id === id);
+}
+
+// Status and sign-in actions for one account provider (its own login folder when it has one).
+export async function providerAccount(id, action) {
+  const p = load().find((x) => x.id === id);
+  if (!p || !ACCOUNTS[p.kind]) throw httpError(404, 'Unknown account');
+  if (action === 'status') return { ...(await accountStatus(p.kind, p.configDir)), providerId: p.id };
+  if (p.configDir) prepareAccountDir(p.kind, p.configDir);
+  if (action === 'login') return accountLogin(p.kind, p.configDir);
+  if (action === 'logout') return accountLogout(p.kind, p.configDir);
+  if (action === 'switch') return accountSwitch(p.kind, p.configDir);
+  throw httpError(400, 'Unknown action');
+}
+
+// Extra model ids for an account (the app's own model names change often, so the user can add new ones).
+export function setAccountModels(id, extra) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p || !isEngineKind(p.kind)) throw httpError(400, 'Only Codex, Gemini, Copilot and Qwen accounts take extra model ids');
+  p.extraModels = [...new Set((Array.isArray(extra) ? extra : String(extra || '').split(/[\s,]+/)).map((x) => String(x).trim()).filter((x) => /^[\w./:@-]{1,80}$/.test(x)))].slice(0, 30);
+  store(list);
+  return listProviders().find((x) => x.id === id);
+}
+
+// Claude Code adds /v1/messages itself, so a pasted URL ending in /v1 (as most providers print it) is cut back.
+const baseOf = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+// An OpenAI-format API is called as given (…/v1/chat/completions, …/openai/chat/completions).
+const openaiBase = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+const urlFor = (kind, u) => (kind === 'custom' ? baseOf(u) : kind === 'openai' ? openaiBase(u) : KINDS[kind].baseUrl);
+const hasOwnUrl = (kind) => kind === 'custom' || kind === 'openai';
 
 export async function saveProvider(input) {
-  if (!KINDS[input.kind] || input.kind === 'subscription') throw httpError(400, 'Unknown provider kind');
+  if (!KINDS[input.kind] || KINDS[input.kind].account) throw httpError(400, 'Unknown provider kind');
   const list = load();
   const id = input.id && list.some((p) => p.id === input.id) ? input.id : `${input.kind}-${randomUUID().slice(0, 8)}`;
   const prev = list.find((p) => p.id === id) || {};
@@ -48,22 +143,28 @@ export async function saveProvider(input) {
     id,
     kind: input.kind,
     name: String(input.name || KINDS[input.kind].label).slice(0, 60),
-    baseUrl: input.kind === 'custom' ? String(input.baseUrl || '').trim() : KINDS[input.kind].baseUrl,
+    baseUrl: urlFor(input.kind, input.baseUrl),
     models: {
       opus: String(input.models?.opus || '').trim(),
       sonnet: String(input.models?.sonnet || '').trim(),
       haiku: String(input.models?.haiku || '').trim(),
     },
   };
-  if (p.kind === 'custom' && !/^https?:\/\//.test(p.baseUrl)) throw httpError(400, 'Enter a URL starting with http:// or https://');
+  if (hasOwnUrl(p.kind) && !/^https?:\/\//.test(p.baseUrl)) throw httpError(400, 'Enter a URL starting with http:// or https://');
   store([...list.filter((x) => x.id !== id), p]);
   if (input.key) await setSecret(id, String(input.key).trim());
   return listProviders().find((x) => x.id === id);
 }
 
-export function removeProvider(id) {
-  if (id === 'subscription') throw httpError(400, 'The subscription cannot be removed');
-  store(load().filter((p) => p.id !== id));
+// Removes the provider from Mindbase. `signOut` also signs the app out of its account (subscription accounts).
+export async function removeProvider(id, { signOut = false } = {}) {
+  const p = load().find((x) => x.id === id);
+  if (p && signOut && ACCOUNTS[p.kind]) await accountLogout(p.kind, p.configDir);
+  if (id === 'subscription') {
+    setClaudeRemoved(true);
+    return;
+  }
+  store(load().filter((x) => x.id !== id));
   const s = readJson(SECRETS, {});
   delete s[id];
   writeJson(SECRETS, s);
@@ -108,20 +209,37 @@ async function getSecret(id) {
 
 const STRIP = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'];
 
+let bridgeBase = '';
+export const setBridgeBase = (url) => (bridgeBase = url);
+// Where the bridge sends a request of an OpenAI-format provider.
+export async function bridgeTarget(id) {
+  const p = load().find((x) => x.id === id && x.kind === 'openai');
+  if (!p) throw httpError(404, 'Unknown provider');
+  return { url: p.baseUrl, key: await getSecret(p.id) };
+}
+
 // Returns { env, model } for spawning claude. `model` is what to pass to --model: an alias for the subscription,
 // otherwise the provider's model id (aliases opus/sonnet/haiku are mapped through the provider's model table).
 export async function processEnv(providerId, requestedModel) {
   const p = getProvider(providerId);
   const env = { ...process.env };
   for (const k of STRIP) delete env[k];
+  Object.assign(env, accountEnv(p.kind, p.configDir));
+  if (isEngineKind(p.kind)) return { env, model: requestedModel && !['opus', 'sonnet', 'haiku', 'fable'].includes(requestedModel) ? requestedModel : 'default', provider: p, engine: true };
   if (p.kind === 'subscription') return { env, model: requestedModel || 'opus', provider: p };
 
   const key = await getSecret(p.id);
   if (KINDS[p.kind].needsKey && !key) throw httpError(400, `Provider "${p.name}" has no key. Add it in Settings → Models.`);
   if (p.kind === 'anthropic') {
     env.ANTHROPIC_API_KEY = key;
+  } else if (p.kind === 'openai') {
+    // through the translating bridge in Mindbase's own server (openai-bridge.mjs); the real key stays here
+    if (!bridgeBase) throw httpError(503, 'Mindbase server is not ready yet');
+    env.ANTHROPIC_BASE_URL = `${bridgeBase}/llm/${encodeURIComponent(p.id)}`;
+    env.ANTHROPIC_AUTH_TOKEN = BRIDGE_TOKEN;
+    env.ANTHROPIC_API_KEY = '';
   } else {
-    env.ANTHROPIC_BASE_URL = p.baseUrl;
+    env.ANTHROPIC_BASE_URL = p.kind === 'custom' ? baseOf(p.baseUrl) : p.baseUrl;
     env.ANTHROPIC_AUTH_TOKEN = key || (p.kind === 'ollama' ? 'ollama' : 'none');
     env.ANTHROPIC_API_KEY = ''; // empty, not unset: prevents a fallback to the logged-in Anthropic account
   }
@@ -138,9 +256,37 @@ export async function processEnv(providerId, requestedModel) {
 
 // ---------- model lists ----------
 
+// Model names each app accepted at the time of writing. "default" leaves the choice to the app (always works);
+// newer names can be added per account in Settings → Models and Providers.
+const ENGINE_MODELS = {
+  codex: [['gpt-5.1-codex', 'GPT-5.1 Codex'], ['gpt-5.1-codex-mini', 'GPT-5.1 Codex Mini'], ['gpt-5.1', 'GPT-5.1']],
+  gemini: [['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash'], ['gemini-3-pro-preview', 'Gemini 3 Pro (preview)']],
+  copilot: [['claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['gpt-5', 'GPT-5'], ['gpt-5-mini', 'GPT-5 mini']],
+  qwen: [['qwen3-coder-plus', 'Qwen3 Coder Plus']],
+};
+
 let orCache = { at: 0, list: [] };
 export async function listModels(providerId) {
   const p = getProvider(providerId);
+  return modelsOf(p, () => getSecret(p.id));
+}
+
+// Models of a provider that is still being filled in (the "New provider" form): uses the typed key, or the saved
+// one when editing and the key field is left empty.
+export async function previewModels({ id, kind, baseUrl, key } = {}) {
+  if (!KINDS[kind] || KINDS[kind].account) throw httpError(400, 'Unknown provider kind');
+  const url = urlFor(kind, baseUrl);
+  if (hasOwnUrl(kind) && !/^https?:\/\//.test(url)) return [];
+  const saved = id && load().some((x) => x.id === id);
+  return modelsOf({ kind, baseUrl: url }, async () => String(key || '').trim() || (saved ? await getSecret(id) : ''));
+}
+
+async function modelsOf(p, keyOf) {
+  if (isEngineKind(p.kind)) {
+    const known = ENGINE_MODELS[p.kind] || [];
+    const extra = (p.extraModels || []).filter((x) => !known.some(([id]) => id === x)).map((x) => [x, x]);
+    return [['default', `Default (${ACCOUNTS[p.kind].app} decides)`], ...extra, ...known].map(([id, name]) => ({ id, name, free: false }));
+  }
   if (p.kind === 'subscription' || p.kind === 'anthropic') {
     return [
       { id: 'opus', name: 'Opus (strongest)', free: false },
@@ -180,10 +326,22 @@ export async function listModels(providerId) {
       throw httpError(503, 'Ollama is not answering on localhost:11434. Install and start Ollama, then pull a model (e.g. "ollama pull qwen3-coder").');
     }
   }
+  if (p.kind === 'openai') {
+    const key = await keyOf();
+    const r = await fetch(`${p.baseUrl}/models`, { headers: key ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(8000) }).catch((e) => {
+      throw httpError(502, `Could not reach ${p.baseUrl}: ${e.message}`);
+    });
+    if (r.status === 401 || r.status === 403) throw httpError(400, 'The API key was not accepted.');
+    if (!r.ok) throw httpError(502, `${p.baseUrl}/models answered ${r.status}`);
+    const j = await r.json().catch(() => ({}));
+    // embedding, safety and other non-chat models cannot answer in a chat
+    const NOT_CHAT = /embed|guard|safety|clip|detector|retriever|rerank|whisper|tts|pii|calibration|decider|moderation|dall-e|image-gen/i;
+    return (j.data || []).filter((m) => !NOT_CHAT.test(m.id)).map((m) => ({ id: m.id, name: m.id, free: false })).sort((a, b) => a.id.localeCompare(b.id));
+  }
   if (p.kind === 'custom') {
     try {
-      const key = await getSecret(p.id);
-      const r = await fetch(`${p.baseUrl.replace(/\/$/, '')}/v1/models`, { headers: key ? { authorization: `Bearer ${key}`, 'x-api-key': key } : {}, signal: AbortSignal.timeout(5000) });
+      const key = await keyOf();
+      const r = await fetch(`${baseOf(p.baseUrl)}/v1/models`, { headers: key ? { authorization: `Bearer ${key}`, 'x-api-key': key } : {}, signal: AbortSignal.timeout(5000) });
       const j = await r.json();
       return (j.data || []).map((m) => ({ id: m.id, name: m.display_name || m.id, free: false }));
     } catch {
@@ -196,9 +354,10 @@ export async function listModels(providerId) {
 // Checks that the provider answers a tiny request. Uses Haiku-sized output to keep it cheap.
 export async function testProvider(id) {
   const p = getProvider(id);
+  if (isEngineKind(p.kind)) return askOnce(p.kind, { model: 'default', cwd: DATA_DIR, prompt: 'Reply with one word: works', env: accountEnv(p.kind, p.configDir) });
   const { env, model } = await processEnv(id, p.models?.haiku || p.models?.sonnet || undefined);
   return new Promise((resolve) => {
-    execFile('claude', ['-p', '--model', model, '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools', '', 'Reply with one word: works'], { env, timeout: 90000, windowsHide: true, maxBuffer: 4e6 }, (err, stdout) => {
+    execFile('claude', ['-p', 'Reply with one word: works', '--model', model, '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools='], { env, timeout: 90000, windowsHide: true, maxBuffer: 4e6 }, (err, stdout) => {
       try {
         const j = JSON.parse(stdout);
         resolve({ ok: !j.is_error, model, text: String(j.result || '').slice(0, 200), cost: j.total_cost_usd });
@@ -207,6 +366,24 @@ export async function testProvider(id) {
       }
     });
   });
+}
+
+// Context window of a model in tokens, for trimming a transcript sent to another app. Known sizes for the apps'
+// models and OpenRouter's list; a safe default otherwise.
+const CONTEXT = { subscription: 200000, anthropic: 200000, codex: 272000, gemini: 1000000, copilot: 128000, qwen: 256000, ollama: 32000, custom: 128000, openai: 128000, openrouter: 128000 };
+export function contextTokens(providerId, model) {
+  let p;
+  try {
+    p = getProvider(providerId);
+  } catch {
+    return 128000;
+  }
+  if (p.kind === 'openrouter') {
+    const id = ['opus', 'sonnet', 'haiku', 'fable'].includes(model) ? p.models?.[model] : model;
+    const hit = orCache.list.find((m) => m.id === id);
+    if (hit?.context) return hit.context;
+  }
+  return CONTEXT[p.kind] || 128000;
 }
 
 // ---------- OpenRouter OAuth (PKCE) ----------

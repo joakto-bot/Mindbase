@@ -1,4 +1,4 @@
-// Bottom panel: integrated terminals (real shells via node-pty + xterm.js), Problems-style Claude activity,
+// Bottom panel: integrated terminals (real shells via node-pty + xterm.js), Problems-style AI activity,
 // and panels contributed by extensions.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
@@ -15,7 +15,7 @@ export default function BottomPanel() {
   const tab = wb.layout.panelTab || 'terminal';
   const tabs = [
     { id: 'terminal', title: 'Terminal' },
-    { id: 'claude', title: 'Claude Activity' },
+    { id: 'claude', title: 'AI Activity' },
     ...wb.contrib.panels.map((p) => ({ id: p.key, title: p.title.toUpperCase(), ext: p })),
   ];
   const cur = tabs.find((t) => t.id === tab) || tabs[0];
@@ -215,10 +215,10 @@ function ClaudeActivity() {
   const { state } = useStore();
   const wb = useWB();
   const list = (state.sessions[wb.projectId] || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  if (!wb.projectId) return <div className="pad muted">Open a project to see Claude sessions.</div>;
+  if (!wb.projectId) return <div className="pad muted">Open a project to see its AI chats.</div>;
   return (
     <div className="output-log">
-      {list.length === 0 && <div className="muted">No Claude sessions in this project yet.</div>}
+      {list.length === 0 && <div className="muted">No AI chats in this project yet.</div>}
       {list.map((s) => (
         <div key={s.key} className="row" style={{ gap: 8, cursor: 'pointer', padding: '2px 0' }} onClick={() => (wb.setChatKey(s.key), wb.setLayout({ aux: true }))}>
           <span className={`dot ${s.status === 'running' ? 'running' : s.status === 'permission' ? 'permission' : ''}`} />

@@ -1,4 +1,5 @@
-/* Mind map (MindNode-style): tapered coloured branches, a gradient root card, pill main branches, underlined notes. */
+/* Mind map (MindNode-style): tapered branches in the subtle space palette, a quiet root card, outlined main branches,
+   underlined notes. Colour comes from --c (the branch's space slot, see viz/model.js). */
 .mm {
   position: absolute;
   inset: 0;
@@ -7,14 +8,7 @@
   cursor: grab;
   user-select: none;
   background-color: var(--wb-bg);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--wb-fg) 13%, transparent) 1px, transparent 1.3px);
-}
-.mm::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--claude) 7%, transparent), transparent 60%);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--wb-fg) 9%, transparent) 1px, transparent 1.3px);
 }
 .mm.dragging {
   cursor: grabbing;
@@ -40,7 +34,10 @@
     opacity 0.25s;
 }
 .mm-link {
-  opacity: 0.92;
+  opacity: 0.5;
+}
+.mm-under {
+  opacity: 0.62;
 }
 .mm-link.dim,
 .mm-under.dim {
@@ -120,13 +117,12 @@
   align-content: center;
   justify-items: center;
   padding: 0 18px;
-  border-radius: 18px;
+  border-radius: 14px;
   text-align: center;
-  color: #fff;
-  background: linear-gradient(135deg, var(--claude) 0%, #c2559a 55%, #6d5df0 100%);
-  box-shadow:
-    0 14px 34px -12px color-mix(in srgb, var(--claude) 75%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: var(--wb-fg-strong);
+  background: color-mix(in srgb, var(--wb-fg) 6%, var(--wb-bg));
+  border: 1px solid color-mix(in srgb, var(--wb-fg) 24%, transparent);
+  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.55);
 }
 .mm-root-card .t {
   white-space: nowrap;
@@ -134,12 +130,12 @@
 }
 .mm-root-card .s {
   font: 400 12.5px var(--font);
-  opacity: 0.88;
+  color: var(--wb-muted);
   margin-top: 3px;
   white-space: nowrap;
 }
 .k-root.sel .mm-root-card {
-  outline: 3px solid color-mix(in srgb, var(--claude) 45%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--wb-fg) 40%, transparent);
   outline-offset: 4px;
 }
 
@@ -148,10 +144,9 @@
   padding: 0 14px;
   gap: 8px;
   border-radius: 19px;
-  border: 2px solid var(--c);
-  background: color-mix(in srgb, var(--c) 15%, var(--wb-bg));
+  border: 1.5px solid color-mix(in srgb, var(--c) 72%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, var(--wb-bg));
   color: var(--wb-fg-strong);
-  box-shadow: 0 8px 22px -14px var(--c);
 }
 .d-1 .mm-ic {
   font-size: 16px;
@@ -160,20 +155,21 @@
   margin-left: auto;
   padding: 1px 7px;
   border-radius: 9px;
-  background: var(--c);
-  color: #fff;
+  background: color-mix(in srgb, var(--c) 24%, transparent);
+  color: var(--wb-fg-strong);
   font: 600 11px var(--font);
+  font-variant-numeric: tabular-nums;
 }
 .mm-node.left .mm-count {
   margin-left: 0;
   margin-right: auto;
 }
 .d-1:hover .mm-label {
-  background: color-mix(in srgb, var(--c) 24%, var(--wb-bg));
+  background: color-mix(in srgb, var(--c) 17%, var(--wb-bg));
 }
 .d-1.sel .mm-label,
 .d-1.drop .mm-label {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 38%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent);
 }
 
 /* notes, goals, tasks: text sitting on the branch's underline */
@@ -191,29 +187,30 @@
 }
 .d-2:hover .mm-label,
 .d-3:hover .mm-label {
-  background: color-mix(in srgb, var(--c) 11%, transparent);
+  background: color-mix(in srgb, var(--c) 9%, transparent);
 }
 .d-2.sel .mm-label,
 .d-3.sel .mm-label,
 .d-2.drop .mm-label,
 .d-3.drop .mm-label {
-  background: color-mix(in srgb, var(--c) 22%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--c);
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 80%, transparent);
 }
 .mm-node.drop .mm-label {
   outline: 2px dashed var(--c);
   outline-offset: 3px;
 }
 .mm-pin {
-  color: var(--claude);
+  color: var(--wb-muted);
   font-size: 13px;
 }
 .mm-prog {
   padding: 0 6px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--c) 20%, transparent);
+  background: color-mix(in srgb, var(--c) 18%, transparent);
   color: var(--wb-fg-strong);
   font: 600 11px var(--font);
+  font-variant-numeric: tabular-nums;
 }
 .st-outdated .mm-t,
 .st-archived .mm-t {
@@ -282,8 +279,8 @@
   left: calc(50% - 9px) !important;
   right: auto !important;
   top: calc(100% + 8px);
-  border-color: var(--claude);
-  color: var(--claude);
+  border-color: var(--wb-muted);
+  color: var(--wb-muted);
 }
 .d-1 .mm-fold,
 .d-1 .mm-add {
@@ -303,8 +300,8 @@
   opacity: 1;
 }
 .mm-fold.folded {
-  background: var(--c);
-  color: #fff;
+  background: color-mix(in srgb, var(--c) 26%, var(--wb-bg));
+  color: var(--wb-fg-strong);
   min-width: 18px;
   width: auto;
   padding: 0 4px;
@@ -328,9 +325,9 @@
   user-select: text;
 }
 .k-root .mm-input {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.8);
-  color: #fff;
+  background: var(--wb-input);
+  border-color: var(--wb-input-border);
+  color: var(--wb-fg-strong);
   text-align: center;
 }
 .k-draft .mm-label {

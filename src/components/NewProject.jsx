@@ -65,6 +65,7 @@ export default function NewProject({ onClose, onCreated, clone = false, initialD
           mode: 'plan',
           text: 'Read PROJECT.md. Ask me the most important clarifying questions (if needed), then propose a refined plan: the main goal with a done criterion, 3–7 goals with subtasks, and the order of work. If a brainstorming skill is available (e.g. superpowers:brainstorming), use it. After I approve, save the plan to PROJECT.md in its current format and create the first memory notes.',
           options: { model: f.model, provider: f.provider, effort: f.effort, permissionMode: 'plan' },
+          planKickoff: true, // after approval the plan is executed in a fresh chat
         });
         localStorage.setItem(`mb-chat:${p.id}`, m.key);
       }

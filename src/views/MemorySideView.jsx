@@ -1,21 +1,14 @@
-// Memory side view: visualisations to open, and the notes grouped by space and type.
+// Memory side view: the layouts to open (grouped as in the gallery), and the notes grouped by space, each space in
+// its colour from the memory palette (viz/model.js).
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { useWB } from '../workbench/wb.jsx';
 import { I, IconBtn, Section } from '../workbench/parts.jsx';
+import { GROUP_ORDER, LAYOUTS } from '../components/viz/layouts.jsx';
+import { spaceSlots } from '../components/viz/model.js';
 
-export const MEMORY_VIEWS = [
-  ['mindmap', 'Mind Map', 'type-hierarchy'],
-  ['graph', 'Constellation', 'type-hierarchy-sub'],
-  ['3d', '3D Space', 'globe'],
-  ['timeline', 'Timeline', 'history'],
-  ['goals', 'Goal Map', 'target'],
-  ['mosaic', 'Mosaic', 'layout'],
-  ['table', 'Notes Table', 'table'],
-  ['search', 'Search', 'search'],
-  ['schema', 'Schema', 'symbol-structure'],
-];
+const spaceColor = (slots, sp) => (sp === 'research' && !slots.has('research') ? 'var(--mem-research)' : slots.get(sp) && slots.get(sp) !== 'other' ? `var(--mem-${slots.get(sp)})` : 'var(--mem-other)');
 const TYPE_ICON = { decision: 'law', knowledge: 'book', problem: 'bug', idea: 'lightbulb', resource: 'link', person: 'person', preference: 'heart', research: 'beaker', session: 'comment', hub: 'circle-large-outline', note: 'note', index: 'list-tree', goal: 'target', project: 'project' };
 
 export default function MemorySideView() {
@@ -40,6 +33,7 @@ export default function MemorySideView() {
     }
     return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [data, filter]);
+  const slots = useMemo(() => spaceSlots(data?.nodes || []), [data]);
 
   if (!wb.projectId) {
     return (
@@ -59,17 +53,24 @@ export default function MemorySideView() {
       <div className="pane-title">
         Memory
         <span className="actions">
-          <IconBtn icon="add" title="Ask Claude to remember something" onClick={() => wb.focusChat({ text: 'Remember in the project memory: ' })} />
+          <IconBtn icon="add" title="Ask the AI to remember something" onClick={() => wb.focusChat({ text: 'Remember in the project memory: ' })} />
           <IconBtn icon="symbol-structure" title="Edit Memory Schema" onClick={() => wb.openEditor('memory', { view: 'schema' })} />
         </span>
       </div>
       <div className="pane-body">
-        <Section id="mem-views" title="Visualise">
+        <Section id="mem-views" title="Layouts">
           <div className="tree">
-            {MEMORY_VIEWS.map(([id, label, icon]) => (
-              <div key={id} className="trow" style={{ paddingLeft: 20 }} onClick={() => wb.openEditor('memory', { view: id })}>
-                <I name={icon} className="fi" />
-                <span className="label">{label}</span>
+            {GROUP_ORDER.map((g) => (
+              <div key={g}>
+                <div className="trow tgroup" style={{ paddingLeft: 12 }} aria-hidden="true">
+                  <span className="label">{g}</span>
+                </div>
+                {LAYOUTS.filter((l) => l.group === g).map((l) => (
+                  <div key={l.id} className="trow" style={{ paddingLeft: 20 }} onClick={() => wb.openEditor('memory', { view: l.id })} title={l.desc}>
+                    <I name={l.icon} className="fi" />
+                    <span className="label">{l.label}</span>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
@@ -87,7 +88,7 @@ export default function MemorySideView() {
                     <span className="twist">
                       <I name={isOpen ? 'chevron-down' : 'chevron-right'} />
                     </span>
-                    <I name="folder-library" className="fi" />
+                    <span className="space-dot" style={{ background: spaceColor(slots, space) }} aria-hidden="true" />
                     <span className="label">{space}</span>
                     <span className="end">{list.length}</span>
                   </div>
@@ -102,7 +103,7 @@ export default function MemorySideView() {
                           </span>
                           <span className="end">
                             {n.pinned && <I name="pinned" title="Pinned: always in the brief" />}
-                            {n.private && <I name="eye-closed" title="Private: hidden from Claude" />}
+                            {n.private && <I name="eye-closed" title="Private: hidden from the AI" />}
                           </span>
                         </div>
                       ))}
@@ -111,7 +112,7 @@ export default function MemorySideView() {
             })}
             {notes.length === 0 && (
               <div className="view-empty">
-                Claude writes notes here while it works: decisions, discoveries, solved problems and your preferences. You can also ask directly, e.g. “remember that payments go through Stripe”.
+                The AI writes notes here while it works: decisions, discoveries, solved problems and your preferences. You can also ask directly, e.g. “remember that payments go through Stripe”.
               </div>
             )}
           </div>

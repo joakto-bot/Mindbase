@@ -535,6 +535,23 @@ svg text {
   display: grid;
   gap: 6px;
 }
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+.account-card {
+  align-content: start;
+}
+.account-card.on {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+}
+.chip.good {
+  background: color-mix(in oklab, var(--s-good) 24%, transparent);
+}
+.chip.warn {
+  background: color-mix(in oklab, var(--s-warn) 26%, transparent);
+}
 .error-text {
   color: var(--s-bad);
 }

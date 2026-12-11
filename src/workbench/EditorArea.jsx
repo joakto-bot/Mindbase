@@ -41,7 +41,7 @@ export default function EditorArea({ onNewProject }) {
     ...(t.type === 'file'
       ? [
           { label: 'Copy Relative Path', run: () => navigator.clipboard.writeText(t.input.path) },
-          { label: 'Add to Claude Chat', run: () => wb.focusChat({ attach: t.input.path }) },
+          { label: 'Add to AI Chat', run: () => wb.focusChat({ attach: t.input.path }) },
           { label: 'Reveal in File Explorer', run: () => api.post('/api/open', { app: 'explorer', path: `${wb.project?.dir}\\${t.input.path.replace(/\//g, '\\')}` }) },
           '-',
         ]
@@ -179,7 +179,7 @@ function Watermark() {
         <K k="Ctrl+Shift+P" />
         <dt>Go to File</dt>
         <K k="Ctrl+P" />
-        <dt>Focus Claude Chat</dt>
+        <dt>Focus AI Chat</dt>
         <K k="Ctrl+Alt+I" />
         <dt>New Chat</dt>
         <K k="Ctrl+Alt+N" />

@@ -25,6 +25,9 @@
     browser: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6h12"/>',
     plus: '<path d="M8 3v10M3 8h10"/>',
     page: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
+    comment: '<path d="M2.5 3h11v7.5H7.5l-3 2.5v-2.5h-2z"/>',
+    check: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
+    close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   };
   const icon = (n) => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[n] || ''}</svg>`;
   const DEVICES = { desktop: 1280, tablet: 834, mobile: 390 };
@@ -43,6 +46,8 @@
     rawBase: '',
     project: null,
     preview: null, // { layout } or { style } shown while hovering a card in the drawer
+    cmode: false, // comment mode: clicks on the page pin a comment, the right panel lists comments and the design check
+    ignored: new Set(), // design check findings the user dismissed in this session
   };
 
   // ---------- startup ----------
@@ -236,6 +241,19 @@
     });
     renderPairs();
     showPreview();
+    // the preview is scaled to its box once per render: redo it when the box changes width (window resize, one/two columns)
+    const pvBox = $('#pv');
+    let pvW = pvBox.clientWidth;
+    let pvRaf = 0;
+    const pvObs = new ResizeObserver(() => {
+      if (!pvBox.isConnected) return pvObs.disconnect();
+      const w = pvBox.clientWidth;
+      if (!w || w === pvW) return;
+      pvW = w;
+      cancelAnimationFrame(pvRaf);
+      pvRaf = requestAnimationFrame(() => pvBox.isConnected && showPreview());
+    });
+    pvObs.observe(pvBox);
     $('#ask').focus();
     document.querySelectorAll('[data-open]').forEach((el) => (el.onclick = () => mindbase.editor.open(el.dataset.open)));
     $('#go').onclick = async () => {
@@ -306,6 +324,7 @@
         ${Object.keys(DEVICES).map((d) => `<button class="ib" data-device="${d}" title="${d[0].toUpperCase() + d.slice(1)} (${DEVICES[d]}px)">${icon(d)}</button>`).join('')}
         <select class="mb-select" id="zoom" aria-label="Zoom"><option value="fit">Fit</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select>
         <span class="grow"></span>
+        <button class="ib" id="cmt" title="Comments and design check (C): click anything on the page to pin a note for Claude">${icon('comment')}<span class="lbl-txt"> Comments</span><span class="badge" id="cmt-n" hidden></span></button>
         <button class="ib claude" id="ask" title="Ask Claude to change this design">${icon('sparkle')}<span class="lbl-txt"> Ask Claude</span></button>
         <button class="ib" id="preview" title="Open the exported page in your browser">${icon('browser')}<span class="lbl-txt"> Preview</span></button>
         <button class="ib" id="save" title="Save (Ctrl+S)">${icon('save')}</button>
@@ -318,7 +337,7 @@
           <h4>Add section</h4>
           <div class="lib" id="lib"></div>
         </aside>
-        <div class="stage" id="stage"><div class="frame-label" id="flabel"></div><div class="frame" id="frame"></div></div>
+        <div class="stage" id="stage"><div class="frame-label" id="flabel"></div><div class="frame" id="frame"></div><div class="pins" id="pins"></div></div>
         <aside class="side right" aria-label="Inspector"><div id="insp"></div></aside>
       </div>
     </div>`;
@@ -335,6 +354,12 @@
     $('#export').onclick = exportHtml;
     $('#preview').onclick = preview;
     $('#ask').onclick = askClaude;
+    $('#cmt').onclick = () => setCommentMode(!S.cmode);
+    $('#pins').onclick = (e) => {
+      const pin = e.target.closest('.pin');
+      const c = pin && (S.doc.comments || []).find((x) => x.id === pin.dataset.c);
+      if (c) openNote(c);
+    };
     $('#lib').innerHTML = Object.entries(R.SECTIONS)
       .map(([type, def]) => `<button data-add="${type}" title="Add ${esc(def.label)}">${icon('plus')}<span>${esc(def.label)}</span></button>`)
       .join('');
@@ -352,7 +377,17 @@
     S.root = frame.attachShadow({ mode: 'open' });
     S.root.addEventListener('click', onCanvasClick);
     S.root.addEventListener('dblclick', onCanvasDblClick);
+    S.root.addEventListener('pointermove', (e) => S.cmode && setHover(targetAt(e.target)?.el || null));
+    frame.addEventListener('pointerleave', () => setHover(null));
+    // pins follow their elements: re-place them when the page reflows (images, fonts, device width)
+    S.root.addEventListener('load', schedulePins, true);
+    frame.addEventListener('transitionend', schedulePins);
+    new ResizeObserver(schedulePins).observe(frame);
+    if (document.fonts) document.fonts.addEventListener('loadingdone', schedulePins);
     new ResizeObserver(() => layoutFrame()).observe($('#stage'));
+    frame.classList.toggle('cmode', S.cmode);
+    $('.main').classList.toggle('commenting', S.cmode);
+    $('#cmt').setAttribute('aria-pressed', String(S.cmode));
     renderAll();
   }
 
@@ -362,6 +397,7 @@
     renderInspector();
     $('#undo').disabled = !S.past.length;
     $('#redo').disabled = !S.future.length;
+    commentBadge();
   }
 
   // ---------- canvas ----------
@@ -397,7 +433,13 @@
       [data-edit][contenteditable]{outline:2px solid #d97757;outline-offset:2px;cursor:text}
       [data-img]{cursor:pointer}
       a{pointer-events:auto}
+      :host(.cmode) *{cursor:crosshair!important}
+      :host(.cmode) [data-sid]:hover{outline-color:rgba(217,119,87,.5)}
+      .dz-cmt-hover{outline:2px dashed #d97757!important;outline-offset:2px}
+      .dz-flash{animation:dzflash 1.4s ease-out}
+      @keyframes dzflash{0%,45%{outline:3px solid #d97757;outline-offset:3px}100%{outline:3px solid rgba(217,119,87,0);outline-offset:3px}}
     </style>${R.html(doc, { editable: true, img })}`;
+    hoverEl = null;
     for (const el of S.root.querySelectorAll('[data-sid]')) {
       const s = S.doc.sections.find((x) => x.id === el.dataset.sid);
       el.dataset.label = R.SECTIONS[s?.type]?.label || s?.type || '';
@@ -419,8 +461,16 @@
     document.querySelectorAll('[data-device]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.device === S.device)));
     const zs = $('#zoom');
     if (zs && zs.value !== S.zoom) zs.value = S.zoom;
+    schedulePins();
+    // the frame animates its width (0.2s): place the pins again once it has settled
+    clearTimeout(S.pinTimer);
+    S.pinTimer = setTimeout(schedulePins, 260);
   }
   function onCanvasClick(e) {
+    if (S.cmode) {
+      e.preventDefault();
+      return openNote(null, targetAt(e.target) || { section: '', path: '', el: null });
+    }
     if (e.target.closest('[contenteditable]')) return;
     const a = e.target.closest('a,summary');
     if (a) e.preventDefault();
@@ -436,6 +486,7 @@
     return s ? s.props : null;
   }
   function onCanvasDblClick(e) {
+    if (S.cmode) return;
     const el = e.target.closest('[data-edit]');
     if (!el) return;
     e.preventDefault();
@@ -580,6 +631,7 @@
   // ---------- inspector ----------
   function renderInspector() {
     const box = $('#insp');
+    if (S.cmode) return commentsPanel(box);
     const s = S.doc.sections.find((x) => x.id === S.sel);
     if (!s) return pageInspector(box);
     const def = R.SECTIONS[s.type];
@@ -589,10 +641,10 @@
     }
     box.innerHTML = `<h4><span class="grow">${esc(def.label)}</span><button class="ib" id="desel" title="Page style">${icon('page')}</button></h4>
       <div class="insp">${def.fields.map((f) => fieldHtml(f, s.props[f.key], f.key)).join('')}
-      <div class="toolrow"><button class="mini" data-sact="up">Move up</button><button class="mini" data-sact="down">Move down</button><button class="mini" data-sact="dup">Duplicate</button><button class="mini danger" data-sact="del">Delete</button></div>
-      <div class="hint">Tip: double-click text on the page to edit it in place. Click an image placeholder of the selected section to choose an image.</div></div>`;
+      <div class="toolrow"><button class="mini" data-sact="up">Move up</button><button class="mini" data-sact="down">Move down</button><button class="mini" data-sact="dup">Duplicate</button><button class="mini" data-sact="cmt">Comment…</button><button class="mini danger" data-sact="del">Delete</button></div>
+      <div class="hint">Tip: double-click text on the page to edit it in place. Click an image of the selected section to choose another. Press C to comment on any element for Claude.</div></div>`;
     $('#desel').onclick = () => select(null);
-    box.querySelectorAll('[data-sact]').forEach((b) => (b.onclick = () => sectionAction(s.id, b.dataset.sact)));
+    box.querySelectorAll('[data-sact]').forEach((b) => (b.onclick = () => (b.dataset.sact === 'cmt' ? openNote(null, { section: s.id, path: '', el: S.root.querySelector(`[data-sid="${CSS.escape(s.id)}"]`) }) : sectionAction(s.id, b.dataset.sact))));
     bindFields(box, s.props, def);
   }
 
@@ -739,12 +791,270 @@
       e.preventDefault();
       sectionAction(S.sel, 'del');
     } else if (e.key === 'Escape' && document.querySelector('.drawer')) closeDrawer();
+    else if (e.key === 'Escape' && !inField && S.cmode) setCommentMode(false);
     else if (e.key === 'Escape' && !inField && S.sel) select(null);
+    else if (e.key.toLowerCase() === 'c' && !mod && !e.altKey && !inField && !document.querySelector('.cm-pop')) setCommentMode(!S.cmode);
     else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !inField && S.sel) {
       e.preventDefault();
       sectionAction(S.sel, e.key === 'ArrowUp' ? 'up' : 'down');
     }
   });
+
+  // ---------- comments ----------
+  // A comment is a note pinned to one element of the page, kept in the design file so Claude reads it there:
+  //   { id, section, path, quote, text, status: 'open' | 'resolved', reply, by: 'check' (from the design check), rule, at }
+  // section is a section id, '__brand' for the page brand or '' for the whole page; path is the prop path inside the
+  // section ('title', 'items.2.text', 'image'), '' for the whole section. quote is the element's text when the comment
+  // was written, so Claude can still find it if the path moved. Claude resolves a comment and writes a one-line reply.
+  const comments = () => S.doc.comments || [];
+  const openComments = () => comments().filter((c) => c.status !== 'resolved');
+  let hoverEl = null;
+  function setHover(el) {
+    if (hoverEl === el) return;
+    hoverEl?.classList.remove('dz-cmt-hover');
+    hoverEl = el;
+    el?.classList.add('dz-cmt-hover');
+  }
+  // the element under the pointer: a text or image field, else its section
+  function targetAt(node) {
+    if (!node || !node.closest) return null;
+    const el = node.closest('[data-edit],[data-img]');
+    if (el) {
+      const [section, path] = (el.dataset.edit || el.dataset.img).split(/:(.*)/s);
+      return { el, section, path };
+    }
+    const sec = node.closest('[data-sid]');
+    return sec ? { el: sec, section: sec.dataset.sid, path: '' } : null;
+  }
+  function elementFor(c) {
+    if (!S.root) return null;
+    if (!c.section) return null;
+    const ref = CSS.escape(`${c.section}:${c.path}`);
+    let el = c.path ? S.root.querySelector(`[data-edit="${ref}"],[data-img="${ref}"]`) : null;
+    if (!el && c.section !== '__brand') el = S.root.querySelector(`[data-sid="${CSS.escape(c.section)}"]`);
+    // hidden elements (a closed FAQ answer) take their section's place
+    if (el && !el.getClientRects().length) el = el.closest('[data-sid]') || null;
+    return el;
+  }
+  function fieldLabel(def, path) {
+    const [key, idx, sub] = path.split('.');
+    const f = def?.fields.find((x) => x.key === key);
+    if (!f) return path;
+    if (idx == null) return f.label;
+    const n = Number(idx) + 1;
+    const sf = sub && f.sub?.find((x) => x.key === sub);
+    return `${f.label.replace(/ \(.*\)$/, '')} ${n}${sf ? ` › ${sf.label.replace(/ \(.*\)$/, '')}` : ''}`;
+  }
+  // "Hero › Headline", "Features › Items 2 › Text", "Brand › Logo", "Whole page"
+  function where(c) {
+    if (!c.section) return 'Whole page';
+    if (c.section === '__brand') return c.path === 'logo' ? 'Brand › Logo' : 'Brand › Name';
+    const s = S.doc.sections.find((x) => x.id === c.section);
+    if (!s) return 'Removed section';
+    const def = R.SECTIONS[s.type];
+    return c.path ? `${def?.label || s.type} › ${fieldLabel(def, c.path)}` : def?.label || s.type;
+  }
+  function quoteOf(section, path) {
+    const brand = R.brandOf(S.doc);
+    if (section === '__brand') return path === 'logo' ? brand.logo || '(monogram)' : brand.name;
+    const s = S.doc.sections.find((x) => x.id === section);
+    if (!s) return '';
+    let v = path ? R.getPath(s.props, path) : s.props.title || s.props.text || s.props.name || '';
+    if (Array.isArray(v)) v = v.filter((x) => typeof x === 'string').join(', ');
+    if (/(^|\.)(image|src)$/.test(path)) return v ? String(v) : '(empty image)';
+    return typeof v === 'string' ? R.fillBrand(v, brand.name).replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  }
+
+  function setCommentMode(on) {
+    closeNote();
+    S.cmode = !!on;
+    if (!on) setHover(null);
+    $('#frame')?.classList.toggle('cmode', S.cmode);
+    $('#cmt')?.setAttribute('aria-pressed', String(S.cmode));
+    $('.main')?.classList.toggle('commenting', S.cmode);
+    renderInspector();
+    if (S.cmode && !S.cmodeTold) {
+      S.cmodeTold = true;
+      mindbase.ui.notify('Comment mode: click any text, image or section to pin a note. Esc leaves it.', 'info');
+    }
+  }
+  function commentBadge() {
+    const n = openComments().length;
+    const b = $('#cmt-n');
+    if (!b) return;
+    b.hidden = !n;
+    b.textContent = String(n);
+  }
+
+  let pinRaf = 0;
+  function schedulePins() {
+    cancelAnimationFrame(pinRaf);
+    pinRaf = requestAnimationFrame(placePins);
+  }
+  // Pins live in the stage, outside the zoomed frame, at the element's on-screen corner (bounding rects already include
+  // the zoom). Stacked comments on one element sit side by side.
+  function placePins() {
+    const box = $('#pins');
+    const stage = $('#stage');
+    const frame = $('#frame');
+    if (!box || !stage || !frame || !S.doc) return;
+    const sr = stage.getBoundingClientRect();
+    const fr = frame.getBoundingClientRect();
+    const stack = new Map();
+    const out = [];
+    comments().forEach((c, i) => {
+      const el = elementFor(c);
+      if (c.section && !el) return; // its element and section are gone; the list still shows it
+      const n = stack.get(el || frame) || 0;
+      stack.set(el || frame, n + 1);
+      let x;
+      let y;
+      if (!el) {
+        x = fr.left - 13 + n * 22;
+        y = fr.top - 13;
+      } else {
+        const whole = !c.path && el.hasAttribute('data-sid');
+        // headings wrap their words in .ht: pin the end of the text, not the edge of a wide block
+        const r = (whole ? el : el.querySelector(':scope > .ht') || el).getBoundingClientRect();
+        x = Math.min(whole ? r.right - 30 : r.right - 4, fr.right - 14) - n * 22;
+        y = whole ? r.top + 8 : r.top - 12;
+      }
+      const tip = `${i + 1}. ${where(c)}: ${c.text}${c.reply ? `\nClaude: ${c.reply}` : ''}`;
+      out.push(`<button class="pin${c.status === 'resolved' ? ' done' : ''}${c.by === 'check' ? ' auto' : ''}" data-c="${esc(c.id)}" style="left:${Math.round(x - sr.left + stage.scrollLeft)}px;top:${Math.round(y - sr.top + stage.scrollTop)}px" title="${esc(tip)}">${i + 1}</button>`);
+    });
+    box.innerHTML = out.join('');
+  }
+  function flash(c) {
+    const el = elementFor(c);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('dz-flash');
+    void el.offsetWidth;
+    el.classList.add('dz-flash');
+    setTimeout(() => el.classList.remove('dz-flash'), 1500);
+  }
+
+  // The note popover: write a new comment on an element, or edit, resolve, reopen or delete one.
+  function closeNote() {
+    document.querySelector('.cm-pop')?.remove();
+  }
+  function openNote(c, target) {
+    const pop = document.querySelector('.cm-pop');
+    if (pop && pop.dataset.dirty) return pop.querySelector('textarea').focus(); // don't drop a half-written note
+    closeNote();
+    const t = c ? { section: c.section, path: c.path } : target || { section: '', path: '' };
+    const el = c ? elementFor(c) : target?.el;
+    const draft = { section: t.section || '', path: t.path || '' };
+    const quote = c ? c.quote : quoteOf(draft.section, draft.path);
+    const d = document.createElement('div');
+    d.className = 'cm-pop';
+    d.setAttribute('role', 'dialog');
+    d.innerHTML = `<div class="cm-head"><b>${esc(where(c || draft))}</b>${c ? `<span class="cm-st ${c.status === 'resolved' ? 'done' : ''}">${c.status === 'resolved' ? 'resolved' : 'open'}</span>` : ''}<span class="grow"></span><button class="ib" data-x title="Close (Esc)">${icon('close')}</button></div>
+      ${quote ? `<div class="cm-quote">${esc(quote)}</div>` : ''}
+      ${c?.reply ? `<div class="cm-reply"><b>Claude</b> ${esc(c.reply)}</div>` : ''}
+      <textarea rows="3" placeholder="What should change here? e.g. “too generic: say we roast in Kraków”, “make this shorter”, “use a photo of the team”">${esc(c ? c.text : '')}</textarea>
+      <div class="cm-acts">${c ? `<button class="mini danger" data-del>Delete</button><button class="mini" data-res>${c.status === 'resolved' ? 'Reopen' : 'Resolve'}</button>` : ''}<span class="grow"></span><button class="mini" data-x>Cancel</button><button class="mini primary" data-ok>${c ? 'Save' : 'Comment'}</button></div>
+      <div class="hint">Ctrl+Enter saves · Esc closes${c ? '' : ' · Claude gets every open comment at once'}</div>`;
+    document.body.appendChild(d);
+    // under the element, or above it when there is no room, kept inside the window
+    const r = el ? el.getBoundingClientRect() : $('#stage').getBoundingClientRect();
+    const w = d.offsetWidth;
+    const h = d.offsetHeight;
+    let top = el ? r.bottom + 8 : r.top + 40;
+    if (top + h > innerHeight - 8) top = Math.max(8, (el ? r.top : innerHeight) - h - 8);
+    d.style.left = `${Math.max(8, Math.min((el ? r.left : r.left + 40), innerWidth - w - 8))}px`;
+    d.style.top = `${Math.max(8, top)}px`;
+    const ta = d.querySelector('textarea');
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.addEventListener('input', () => (ta.value.trim() && ta.value !== (c?.text || '') ? (d.dataset.dirty = '1') : delete d.dataset.dirty));
+    const ok = () => {
+      const text = ta.value.trim();
+      if (!text || (c && c.text === text)) return closeNote();
+      closeNote();
+      change(() => {
+        if (c) {
+          const x = comments().find((y) => y.id === c.id);
+          if (x && x.text !== text) Object.assign(x, { text, status: 'open' });
+        } else S.doc.comments = [...comments(), { id: R.uid(), ...draft, quote, text, status: 'open', at: new Date().toISOString() }];
+      });
+    };
+    d.querySelectorAll('[data-x]').forEach((b) => (b.onclick = closeNote));
+    d.querySelector('[data-ok]').onclick = ok;
+    if (c) {
+      d.querySelector('[data-del]').onclick = () => (closeNote(), change(() => (S.doc.comments = comments().filter((y) => y.id !== c.id))));
+      d.querySelector('[data-res]').onclick = () => {
+        closeNote();
+        change(() => {
+          const x = comments().find((y) => y.id === c.id);
+          if (x) x.status = x.status === 'resolved' ? 'open' : 'resolved';
+        });
+      };
+    }
+    d.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') closeNote();
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) (e.preventDefault(), ok());
+    });
+  }
+
+  // The right panel in comment mode: the comments, then the design check's findings that are not pinned yet.
+  function commentsPanel(box) {
+    const list = comments();
+    const open = openComments();
+    const pinned = new Set(open.filter((c) => c.rule).map((c) => `${c.rule}|${c.section}|${c.path}`));
+    const findings = window.DesignerReview ? window.DesignerReview.check(S.doc).filter((f) => !pinned.has(f.key) && !S.ignored.has(f.key)) : [];
+    const SEV = window.DesignerReview?.SEVERITY || {};
+    const item = (c, i) => `<div class="cm-item ${c.status === 'resolved' ? 'done' : ''}" data-c="${esc(c.id)}">
+        <div class="cm-ih"><span class="pin static${c.status === 'resolved' ? ' done' : ''}${c.by === 'check' ? ' auto' : ''}">${i + 1}</span><b>${esc(where(c))}</b><span class="grow"></span>${c.status === 'resolved' ? `<span class="cm-st done">${icon('check')} resolved</span>` : ''}</div>
+        ${c.quote ? `<div class="cm-quote">${esc(c.quote)}</div>` : ''}
+        <div class="cm-text">${esc(c.text)}</div>
+        ${c.reply ? `<div class="cm-reply"><b>Claude</b> ${esc(c.reply)}</div>` : ''}
+        ${c.section && !elementFor(c) ? '<div class="hint">No longer on the page.</div>' : ''}
+        <div class="toolrow"><button class="mini" data-cact="edit">Edit</button><button class="mini" data-cact="res">${c.status === 'resolved' ? 'Reopen' : 'Resolve'}</button><button class="mini danger" data-cact="del">Delete</button></div>
+      </div>`;
+    const done = list.length - open.length;
+    box.innerHTML = `<h4><span class="grow">Comments</span><button class="ib" id="cm-close" title="Back to the inspector (Esc)">${icon('close')}</button></h4>
+      <div class="insp">
+        <div class="hint">Click any text, image or section on the page to pin a note to it. Claude gets all open notes at once, fixes each one and answers on its pin.</div>
+        ${list.length ? `<div class="cm-list">${list.map(item).join('')}</div>` : '<div class="cm-empty">No comments yet.</div>'}
+        <div class="toolrow"><button class="mini primary" id="cm-send" ${open.length ? '' : 'disabled'}>${icon('sparkle')} Send ${open.length || ''} ${open.length === 1 ? 'comment' : 'comments'} to Claude</button>${done ? `<button class="mini" id="cm-clear">Clear ${done} resolved</button>` : ''}</div>
+      </div>
+      <h4><span class="grow">Design check</span><small class="ck-n">${findings.length || ''}</small></h4>
+      <div class="insp">
+        <div class="hint">Things that make pages look AI-made or unfinished: sample copy, stock phrases, invented numbers, emoji, template chrome, stock layouts and palettes. Pin the ones you agree with; Claude fixes them with your comments.</div>
+        ${findings.length ? `<div class="ck-list">${findings.map((f, i) => `<div class="ck sev-${f.severity}" data-f="${i}"><div class="cm-ih"><span class="sev">${esc(SEV[f.severity] || f.severity)}</span><b>${esc(where(f))}</b></div><div class="cm-text">${esc(f.message)}</div><div class="toolrow"><button class="mini" data-fact="pin">Pin as comment</button><button class="mini" data-fact="ign">Ignore</button></div></div>`).join('')}</div>
+        <div class="toolrow"><button class="mini" id="ck-all">Pin all ${findings.length}</button></div>` : '<div class="cm-empty">Nothing to flag.</div>'}
+      </div>`;
+    $('#cm-close').onclick = () => setCommentMode(false);
+    box.querySelectorAll('.cm-item').forEach((it) => {
+      const c = list.find((x) => x.id === it.dataset.c);
+      it.onclick = (e) => {
+        const act = e.target.closest('[data-cact]')?.dataset.cact;
+        if (act === 'edit') return openNote(c);
+        if (act === 'del') return change(() => (S.doc.comments = comments().filter((y) => y.id !== c.id)));
+        if (act === 'res') return change(() => (c.status = c.status === 'resolved' ? 'open' : 'resolved'));
+        flash(c);
+      };
+    });
+    const pin = (fs) =>
+      change(() => {
+        const at = new Date().toISOString();
+        S.doc.comments = [...comments(), ...fs.map((f) => ({ id: R.uid(), section: f.section, path: f.path, quote: quoteOf(f.section, f.path), text: f.message, status: 'open', by: 'check', rule: f.rule, at }))];
+      });
+    box.querySelectorAll('.ck').forEach((it) => {
+      const f = findings[Number(it.dataset.f)];
+      it.onclick = (e) => {
+        const act = e.target.closest('[data-fact]')?.dataset.fact;
+        if (act === 'pin') return pin([f]);
+        if (act === 'ign') return S.ignored.add(f.key), renderInspector();
+        flash(f);
+      };
+    });
+    if ($('#ck-all')) $('#ck-all').onclick = () => pin(findings);
+    $('#cm-send').onclick = sendComments;
+    if ($('#cm-clear')) $('#cm-clear').onclick = () => change(() => (S.doc.comments = openComments()));
+  }
 
   // ---------- save, export, Claude ----------
   async function save() {
@@ -800,18 +1110,54 @@
     const what = await mindbase.ui.prompt({ prompt: sel ? `What should Claude change in the ${R.SECTIONS[sel.type]?.label || sel.type} section?` : 'What should Claude change in this design?', placeholder: 'e.g. write real copy for our product, make it feel more premium, add a pricing section' });
     if (!what) return;
     if (S.dirty) await save();
-    const types = Object.entries(R.SECTIONS)
-      .map(([k, d]) => `${k} (${d.fields.map((f) => f.key + (f.type === 'items' ? `[${f.sub.map((x) => x.key).join(',')}]` : f.type === 'list' ? '[]' : '')).join(', ')})`)
-      .join('; ');
     const text = `Edit the Mindbase Designer file ${S.path}${sel ? ` (focus on the section with id "${sel.id}", type ${sel.type})` : ''}.
 Request: ${what}
 
-Rules: keep it valid JSON in the same format: { name, brand { name, logo, show }, layout, preset, overrides { accent, bg, ink, radius, density: compact|regular|airy }, sections: [{ id, type, props }] }. Current layout: ${R.layoutOf(S.doc).id}; current style: ${S.doc.preset}. Layouts: ${Object.keys(R.LAYOUTS).join('|')}. Styles: ${Object.keys(R.PRESETS).join('|')}. The designer skill's CATALOG.md describes every layout and style; only change them if asked. Section types and their props: ${types}. Keep existing ids, give new sections a short random id. Images are project-relative paths or https URLs (empty = placeholder). Write specific, credible copy for this project (use PROJECT.md and the memory), not generic marketing filler. If the designer skill is available, follow it. The Designer reloads the file automatically when you save it.`;
+Rules: ${formatRules()}
+${COPY_RULES}
+The Designer reloads the file automatically when you save it.`;
+    await toClaude(text, 'Sent to Claude. The design reloads when Claude saves the file.');
+  }
+
+  // What every request to Claude repeats: the file format, and how to write a page that does not look AI-made.
+  function formatRules() {
+    const types = Object.entries(R.SECTIONS)
+      .map(([k, d]) => `${k} (${d.fields.map((f) => f.key + (f.type === 'items' ? `[${f.sub.map((x) => x.key).join(',')}]` : f.type === 'list' ? '[]' : '')).join(', ')})`)
+      .join('; ');
+    return `keep it valid JSON in the same format: { name, brand { name, logo, show }, layout, preset, overrides { accent, bg, ink, radius, density: compact|regular|airy }, sections: [{ id, type, props }], comments: [{ id, section, path, quote, text, status, reply }] }. Current layout: ${R.layoutOf(S.doc).id}; current style: ${S.doc.preset}. Layouts: ${Object.keys(R.LAYOUTS).join('|')}. Styles: ${Object.keys(R.PRESETS).join('|')}. The designer skill's CATALOG.md describes every layout and style; only change them if asked. Section types and their props: ${types}. Keep existing ids, give new sections a short random id. Images are project-relative paths or https URLs (empty = placeholder). Keep the "comments" array; change a comment only to resolve it.`;
+  }
+  const COPY_RULES = `Write specific, credible copy for this project (read PROJECT.md and search the memory first): real nouns, places, numbers and outcomes. Avoid what makes pages look AI-made: stock phrases (unlock, seamless, elevate, revolutionize, next-level, cutting-edge…), emoji as icons, invented round numbers (10,000+, 99.9%), a small label above every heading, "A · B · C" strings, generic buttons (Get started, Learn more), the same sentence twice, and the stock skeleton hero → logo strip → three cards → call to action. If the designer skill is available, follow it, including its "Avoid the AI look" checklist.`;
+  async function toClaude(text, note) {
     try {
       await mindbase.chat.send(text, { newChat: false });
-      mindbase.ui.notify('Sent to Claude. The design reloads when Claude saves the file.', 'info');
+      mindbase.ui.notify(note, 'info');
     } catch (e) {
       mindbase.ui.notify(e.message, 'error');
     }
+  }
+  // All open comments in one request. Claude edits the file, marks each comment resolved with a one-line reply (or
+  // leaves it open and says why), and the Designer reloads and shows the replies on the pins.
+  async function sendComments() {
+    const open = openComments();
+    if (!open.length) return;
+    if (S.dirty) await save();
+    const list = open
+      .map((c) => {
+        const loc = !c.section ? 'the whole page' : c.section === '__brand' ? `the page brand (brand.${c.path || 'name'})` : `section id "${c.section}"${c.path ? `, prop "${c.path}"` : ' (the whole section)'}`;
+        return `- [${c.id}] ${where(c)}: ${loc}${c.quote ? `; it now says: "${c.quote}"` : ''}\n  ${c.by === 'check' ? 'Design check' : 'Comment'}: ${c.text}`;
+      })
+      .join('\n');
+    const text = `Apply the review comments in the Mindbase Designer file ${S.path}. Each one is pinned to an element of the page and is also in the file's "comments" array.
+
+${list}
+
+How to work:
+1. Read the file. A comment points to a section by id and to a prop path inside its props ("items.1.title" is the second item's title).
+2. Make the change each comment asks for. Touch nearby content only when the comment needs it (a shorter headline may need a shorter lead); leave the rest as it is.
+3. In "comments", give every comment you handled "status": "resolved" and a "reply" of one short sentence saying what you changed. If you can't or shouldn't do it, keep "status": "open" and say why in "reply". Don't delete comments or change their ids.
+4. Rules: ${formatRules()}
+5. ${COPY_RULES}
+Save the file once at the end. The Designer reloads it and shows your replies on the pins.`;
+    await toClaude(text, `Sent ${open.length} comment${open.length > 1 ? 's' : ''} to Claude. Replies appear on the pins when Claude saves the file.`);
   }
 })();

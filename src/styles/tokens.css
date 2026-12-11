@@ -52,6 +52,22 @@
   --axis: #474747;
   --surface-chart: #1f1f1f;
 
+  /* memory views: one subtle slot per memory space (OKLCH C ~0.11), in this fixed order. Validated with the dataviz
+     validator on #1f1f1f: adjacent CVD ΔE >= 11.1, normal-vision ΔE >= 17.9, contrast >= 3:1. Neutrals for the
+     plan, research reports and Claude's own memory, so colour always means "which space". */
+  --mem-1: #2ba6a0; /* teal */
+  --mem-2: #cd7958; /* clay */
+  --mem-3: #9485d0; /* lavender */
+  --mem-4: #888c3b; /* moss */
+  --mem-5: #b771a3; /* plum */
+  --mem-6: #bd9443; /* ochre */
+  --mem-7: #5590cc; /* ink blue */
+  --mem-8: #72a566; /* sage */
+  --mem-plan: #b8b2a7;
+  --mem-research: #8d99a6;
+  --mem-claude: #a8968b;
+  --mem-other: #7f7f7f;
+
   --font: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, Ubuntu, sans-serif;
   --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
   --fs: 13px;
@@ -116,6 +132,19 @@
   --grid: #e7e7e7;
   --axis: #c2c2c2;
   --surface-chart: #ffffff;
+  /* same eight hues stepped for a light surface: adjacent CVD ΔE >= 10.9, normal-vision ΔE >= 17.8, contrast >= 3:1 */
+  --mem-1: #00918b;
+  --mem-2: #b26140;
+  --mem-3: #7364ac;
+  --mem-4: #65690f;
+  --mem-5: #9a5788;
+  --mem-6: #a77f2b;
+  --mem-7: #3772ac;
+  --mem-8: #518346;
+  --mem-plan: #5c574f;
+  --mem-research: #66717d;
+  --mem-claude: #7f6f66;
+  --mem-other: #8a8a8a;
   --raised: #f3f3f3;
   --sunken: #f3f3f3;
   --line-strong: #cecece;

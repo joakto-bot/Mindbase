@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
+import { makeGroup, groupsOf, findGroup, groupOfTab, mapGroups, splitAt, setSizes, removeTab, addTab, reconcile, validTree } from './groups.js';
 
 const Ctx = createContext(null);
 
@@ -57,8 +58,22 @@ export function WorkbenchProvider({ children }) {
   const [projectId, setProjectId] = useState(() => new URLSearchParams(location.hash.slice(1)).get('p') || localStorage.getItem('mb-project') || null);
   const [project, setProject] = useState(null);
   const [layout, setLayoutState] = useState(() => loadJSON('mb-layout', DEFAULT_LAYOUT));
-  const [tabs, setTabs] = useState([]);
-  const [active, setActive] = useState(null);
+  const [tabs, setTabsState] = useState([]);
+  const [grid, setGridState] = useState(() => {
+    const g = makeGroup();
+    return { tree: g, focused: g.id };
+  });
+  // Mutations read the latest tabs/grid from refs so several calls in one tick compose correctly.
+  const tabsRef = useRef(tabs);
+  const gridRef = useRef(grid);
+  const setTabs = useCallback((next) => {
+    tabsRef.current = typeof next === 'function' ? next(tabsRef.current) : next;
+    setTabsState(tabsRef.current);
+  }, []);
+  const setGrid = useCallback((next) => {
+    gridRef.current = typeof next === 'function' ? next(gridRef.current) : next;
+    setGridState(gridRef.current);
+  }, []);
   const [quick, setQuick] = useState(null); // { mode: 'commands'|'files'|'pick'|'input', ... }
   const [extensions, setExtensions] = useState([]);
   const [chatKeys, setChatKeys] = useState({}); // chat workspace id -> open chat key
@@ -279,6 +294,12 @@ export function WorkbenchProvider({ children }) {
     },
     [setKeyFor, setChatScope, setLayout],
   );
+  // the server opened a new chat (the plan of a new project is executed in a fresh one)
+  useEffect(() => {
+    const on = (e) => e.detail?.projectId && openChat(e.detail.projectId, e.detail.key);
+    window.addEventListener('mb-open-chat', on);
+    return () => window.removeEventListener('mb-open-chat', on);
+  }, [openChat]);
   const chatKey = chatProject ? keyFor(chatProject.id) : null;
   const setChatKey = useCallback((k) => chatProject && setKeyFor(chatProject.id, k), [chatProject, setKeyFor]);
   const focusChat = useCallback(

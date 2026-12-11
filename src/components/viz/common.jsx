@@ -1,5 +1,143 @@
 // Shared viz helpers: read theme colours from CSS so canvas/SVG follow light and dark mode.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as d3 from 'd3';
+import { I } from '../../workbench/parts.jsx';
+
+// #rrggbb -> rgba() with the given alpha (canvas and WebGL cannot use color-mix).
+export function alpha(color, a) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(color || '').trim());
+  if (!m) return color;
+  const v = parseInt(m[1], 16);
+  return `rgba(${v >> 16}, ${(v >> 8) & 255}, ${v & 255}, ${a})`;
+}
+
+// Pan and zoom an SVG layer with the wheel and drag. Writes the transform straight to the <g>, so zooming does not
+// re-render React. Returns { reset(), to(x, y, k), fit() }: (x, y) is the point to centre, in layer coordinates;
+// fit() scales the whole drawing into view (never above maxK), so long labels at the edges are not cut off.
+export function useZoom(svgRef, gRef, { min = 0.3, max = 6, deps = [] } = {}) {
+  const zoom = useRef(null);
+  useEffect(() => {
+    const svg = svgRef.current;
+    const g = gRef.current;
+    if (!svg || !g) return undefined;
+    const z = d3
+      .zoom()
+      .scaleExtent([min, max])
+      .filter((e) => (e.type === 'wheel' || !e.button) && !e.target.closest?.('[data-nozoom]'))
+      .on('zoom', (e) => g.setAttribute('transform', e.transform.toString()));
+    zoom.current = z;
+    const sel = d3.select(svg).call(z).on('dblclick.zoom', null);
+    return () => sel.on('.zoom', null);
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  const reset = useCallback(() => {
+    if (svgRef.current && zoom.current) d3.select(svgRef.current).transition().duration(450).call(zoom.current.transform, d3.zoomIdentity);
+  }, [svgRef]);
+  const to = useCallback(
+    (x, y, k) => {
+      const el = svgRef.current;
+      if (!el || !zoom.current) return;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      d3.select(el).transition().duration(650).call(zoom.current.transform, d3.zoomIdentity.translate(w / 2 - x * k, h / 2 - y * k).scale(k));
+    },
+    [svgRef],
+  );
+  const fit = useCallback(
+    ({ pad = 24, maxK = 1, animate = true } = {}) => {
+      const el = svgRef.current;
+      const g = gRef.current;
+      if (!el || !g || !zoom.current) return;
+      const b = g.getBBox();
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (!b.width || !b.height || !w || !h) return;
+      const [lo, hi] = zoom.current.scaleExtent();
+      const k = Math.max(lo, Math.min(maxK, hi, (w - 2 * pad) / b.width, (h - 2 * pad) / b.height));
+      const t = d3.zoomIdentity.translate(w / 2 - k * (b.x + b.width / 2), h / 2 - k * (b.y + b.height / 2)).scale(k);
+      const sel = d3.select(el);
+      (animate ? sel.transition().duration(450) : sel).call(zoom.current.transform, t);
+    },
+    [svgRef, gRef],
+  );
+  return useMemo(() => ({ reset, to, fit }), [reset, to, fit]);
+}
+
+// Fit the drawing into view whenever its layout or the canvas size changes (deps), without animation.
+export function useFit(zoom, deps) {
+  useEffect(() => {
+    zoom.fit({ animate: false });
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// The corner button that brings the whole drawing back into view.
+export function ZoomTools({ onReset }) {
+  return (
+    <div className="viz-tools" role="toolbar" aria-label="Zoom" data-nozoom>
+      <button onClick={onReset} title="Fit the drawing to the view">
+        <I name="screen-full" />
+      </button>
+    </div>
+  );
+}
+
+// Rough rendered width of a label, for layout before the text exists (UI font, average glyph width).
+export const textWidth = (s, px = 11.5, bold = false) => String(s || '').length * px * (bold ? 0.6 : 0.55);
+
+// Radial tree with one band per level of labels: first-level labels radiate outward from the first ring and the
+// second ring starts only after the longest of them, so the two levels of labels never cross. Deeper levels follow
+// at a fixed step. Mutates and returns the d3 hierarchy with x = angle and y = radius; rings lists the radii.
+export function radialLayout(root, { r1 = 86, band = 110, step = 96, sep = 1.7 } = {}) {
+  const r2 = r1 + band + 34;
+  const rad = (k) => (k === 0 ? 0 : k === 1 ? r1 : r2 + (k - 2) * step);
+  d3
+    .tree()
+    .size([2 * Math.PI, 1])
+    .separation((a, b) => (a.parent === b.parent ? 1 : sep) / Math.max(1, a.depth))(root);
+  root.each((d) => {
+    d.y = rad(d.depth);
+  });
+  return { root, rings: d3.range(1, (root.height || 1) + 1).map(rad) };
+}
+
+// Label of a radial-tree node: reads outward, flipped on the left half so it is never upside down.
+export function RadialLabel({ d, r, children, ...rest }) {
+  const flip = d.x >= Math.PI;
+  return (
+    <text transform={flip ? 'rotate(180)' : undefined} x={flip ? -(r + 6) : r + 6} dy="0.32em" textAnchor={flip ? 'end' : 'start'} {...rest}>
+      {children}
+    </text>
+  );
+}
+
+// Hover tip positioned inside a wrapper element.
+export function useTip(wrapRef) {
+  const [tip, setTip] = useState(null);
+  const show = useCallback(
+    (e, payload) => {
+      const r = wrapRef.current?.getBoundingClientRect();
+      if (!r) return;
+      setTip({ x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, ...payload });
+    },
+    [wrapRef],
+  );
+  const hide = useCallback(() => setTip(null), []);
+  return [tip, show, hide];
+}
+
+export const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
+
+// Break a title into at most maxLines lines of about maxChars; the last line ends with … when text is left over.
+export function wrapLines(text, maxChars, maxLines = 2) {
+  const lines = [''];
+  for (const w of String(text || '').trim().split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (!last || `${last} ${w}`.length <= maxChars) lines[lines.length - 1] = last ? `${last} ${w}` : w;
+    else lines.push(w);
+  }
+  const kept = lines.slice(0, maxLines).map((l) => clip(l, maxChars));
+  if (lines.length > maxLines) kept[maxLines - 1] = `${clip(kept[maxLines - 1], maxChars - 1).replace(/…$/, '')}…`;
+  return kept.filter(Boolean);
+}
 
 export const GROUPS = [
   { id: 'plan', label: 'Plan and goals', varName: '--g-plan' },
@@ -30,6 +168,14 @@ export function palette() {
     bad: cssVar('--s-bad'),
     todo: cssVar('--s-todo'),
     accent: cssVar('--accent'),
+    bg: cssVar('--wb-bg'),
+    strong: cssVar('--wb-fg-strong'),
+    // memory spaces (see viz/model.js): eight slots plus neutrals
+    mem: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssVar(`--mem-${i}`)),
+    memPlan: cssVar('--mem-plan'),
+    memResearch: cssVar('--mem-research'),
+    memClaude: cssVar('--mem-claude'),
+    memOther: cssVar('--mem-other'),
   };
 }
 

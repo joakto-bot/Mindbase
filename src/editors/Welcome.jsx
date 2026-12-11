@@ -1,11 +1,34 @@
 // Welcome page, in the spirit of VS Code's: start actions, recent projects and walkthroughs.
+import { useEffect, useState } from 'react';
+import { api, onServerEvent } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { useWB } from '../workbench/wb.jsx';
 import { I, timeAgo } from '../workbench/parts.jsx';
 
+// null while loading, then true when an AI is connected (a signed-in subscription app or a provider with a key).
+function useAiConfigured() {
+  const [ok, setOk] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      const [accounts, prov] = await Promise.all([api.get('/api/accounts').catch(() => null), api.get('/api/providers').catch(() => null)]);
+      if (!alive || (!accounts && !prov)) return;
+      setOk(!!(accounts || []).some((a) => a?.signedIn) || !!(prov?.providers || []).some((p) => p.hasKey));
+    };
+    check();
+    const off = onServerEvent((m) => m.t === 'providers' && check());
+    return () => {
+      alive = false;
+      if (typeof off === 'function') off();
+    };
+  }, []);
+  return ok;
+}
+
 export default function Welcome({ onNewProject }) {
   const { state } = useStore();
   const wb = useWB();
+  const configured = useAiConfigured();
   const byId = new Map(state.projects.map((p) => [p.id, p]));
   const recent = [...(state.settings.recentProjects || []).map((id) => byId.get(id)).filter(Boolean), ...state.projects.filter((p) => !(state.settings.recentProjects || []).includes(p.id))].slice(0, 8);
   const go = (fn) => () => {
@@ -21,11 +44,30 @@ export default function Welcome({ onNewProject }) {
         <img src="/favicon.svg" alt="" width={44} height={44} />
         <div>
           <h1 style={{ margin: 0 }}>Mindbase</h1>
-          <div className="muted">Claude Code workbench with projects, plans, memory and extensions{state.version ? ` · v${state.version}` : ''}</div>
+          <div className="muted">AI workbench with projects, plans, memory and extensions{state.version ? ` · v${state.version}` : ''}</div>
         </div>
       </div>
       <div className="welcome-grid" style={{ marginTop: 26 }}>
         <div>
+          {configured === false && (
+            <>
+              <h2>Getting started</h2>
+              <div className="link-list">
+                <button onClick={() => wb.openEditor('settings', { section: 'models' })}>
+                  <I name="account" /> 1. Connect an AI: add a subscription account or an API key…
+                </button>
+                <button onClick={() => wb.openEditor('settings', { section: 'general' })}>
+                  <I name="settings-gear" /> 2. Review Settings
+                </button>
+                <button onClick={() => wb.openEditor('settings', { section: 'ai' })}>
+                  <I name="extensions" /> 3. Choose AI Plugins and Skills
+                </button>
+                <button onClick={() => onNewProject()}>
+                  <I name="new-folder" /> 4. Create something new: New Project…
+                </button>
+              </div>
+            </>
+          )}
           <h2>Start</h2>
           <div className="link-list">
             <button onClick={() => wb.runCommand('claude.quickChat')}>
@@ -84,13 +126,13 @@ export default function Welcome({ onNewProject }) {
           <div className="walk">
             <button className="walk-card" onClick={() => wb.focusChat()}>
               <I name="sparkle" />
-              <b>Chat with Claude</b>
-              <span>The chat on the right runs Claude Code on your subscription. Plan mode, loops toward a goal, deep research and agent swarms are one click away under the message box.</span>
+              <b>Chat with your AI</b>
+              <span>The chat on the right runs the AI you signed in to: Claude, ChatGPT, Gemini, GitHub Copilot, Qwen or an API provider. Plan mode, loops toward a goal, deep research and agent swarms are one click away under the message box.</span>
             </button>
             <button className="walk-card" onClick={go(() => wb.runCommand('project.openPlan'))}>
               <I name="checklist" />
               <b>Plan with PROJECT.md</b>
-              <span>Goals and tasks live in a Markdown file Claude reads and updates. Tick tasks, drag them on the board, or ask Claude to refine the plan.</span>
+              <span>Goals and tasks live in a Markdown file the AI reads and updates. Tick tasks, drag them on the board, or ask the AI to refine the plan.</span>
             </button>
             <button className="walk-card" onClick={go(() => wb.runCommand('memory.open'))}>
               <I name="circuit-board" />

@@ -1,4 +1,4 @@
-// Claude chats: the open project's conversations and swarms, and Quick Chats (no project), with status and actions.
+// AI chats: the open project's conversations and swarms, and Quick Chats (no project), with status and actions.
 import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
@@ -45,7 +45,7 @@ export default function ChatsView() {
     { label: 'Open in Editor', run: () => toEditor(s) },
     '-',
     { label: 'Rename...', run: () => rename(s) },
-    ...(s.status !== 'ended' ? [{ label: 'Stop Claude Process', run: () => api.post(`/api/projects/${pidOf(s)}/sessions/${s.key}/close`).catch((e) => toast(e.message, 'error')) }] : []),
+    ...(s.status !== 'ended' ? [{ label: 'Stop AI Process', run: () => api.post(`/api/projects/${pidOf(s)}/sessions/${s.key}/close`).catch((e) => toast(e.message, 'error')) }] : []),
   ];
   const Row = ({ s }) => (
     <div className="list-row" aria-selected={isOpen(s)} onClick={() => wb.openChat(pidOf(s), s.key)} onDoubleClick={() => toEditor(s)} onContextMenu={(e) => openMenu(e, menu(s))} title={s.title}>
@@ -62,7 +62,7 @@ export default function ChatsView() {
   return (
     <>
       <div className="pane-title">
-        Claude Chats
+        AI Chats
         <span className="actions">
           {wb.projectId && <IconBtn icon="add" title="New Project Chat (Ctrl+Alt+N)" onClick={() => (wb.openChat(wb.projectId, null), wb.focusChat())} />}
           <IconBtn icon="comment" title="New Quick Chat, no project (Ctrl+Alt+Q)" onClick={() => wb.runCommand('claude.quickChat')} />
@@ -88,7 +88,7 @@ export default function ChatsView() {
               ))}
               {list.length === 0 && (
                 <div className="view-empty">
-                  <span>No project chats yet. Claude knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project.</span>
+                  <span>No project chats yet. The AI knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project.</span>
                   <button className="btn primary" onClick={() => (wb.openChat(wb.projectId, null), wb.focusChat())}>
                     <I name="sparkle" /> Start a project chat
                   </button>
@@ -103,7 +103,7 @@ export default function ChatsView() {
           ))}
           {quickList.length === 0 && (
             <div className="view-empty">
-              <span>Quick chats belong to no project: just you and Claude.</span>
+              <span>Quick chats belong to no project: just you and the AI.</span>
               <button className={`btn ${wb.projectId ? '' : 'primary'}`} onClick={() => wb.runCommand('claude.quickChat')}>
                 <I name="comment" /> Start a quick chat
               </button>

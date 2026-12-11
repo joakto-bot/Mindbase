@@ -26,7 +26,7 @@ export default function TitleBar() {
       item('Save All', 'workbench.action.files.saveAll'),
       '-',
       item('Preferences: Settings', 'workbench.action.openSettings'),
-      item('Models and Providers', 'claude.models'),
+      item('AI Accounts and Models', 'claude.models'),
       item('AI Plugins and Skills', 'claude.aiPlugins'),
       '-',
       item('Close Editor', 'workbench.action.closeActiveEditor'),
@@ -51,11 +51,11 @@ export default function TitleBar() {
       item('Search', 'workbench.view.search'),
       item('Source Control', 'workbench.view.scm'),
       item('Memory', 'workbench.view.memory'),
-      item('Claude Chats', 'workbench.view.chats'),
+      item('AI Chats', 'workbench.view.chats'),
       item('Extensions', 'workbench.view.extensions'),
       '-',
       item('Primary Side Bar', 'workbench.action.toggleSidebarVisibility'),
-      item('Claude Chat Side Bar', 'workbench.action.toggleAuxiliaryBar'),
+      item('AI Chat Side Bar', 'workbench.action.toggleAuxiliaryBar'),
       item('Panel', 'workbench.action.togglePanel'),
       '-',
       item('Toggle Light/Dark Theme', 'workbench.action.toggleTheme'),
@@ -73,7 +73,7 @@ export default function TitleBar() {
       item('Sync with GitHub', 'git.sync', { disabled: noProject }),
       item('Reveal Project Folder in File Explorer', 'project.revealInExplorer', { disabled: noProject }),
     ],
-    Claude: [
+    AI: [
       item('New Chat', 'claude.newChat'),
       item('New Quick Chat (No Project)', 'claude.quickChat'),
       item('Focus Chat Input', 'claude.focusChat'),
@@ -84,7 +84,7 @@ export default function TitleBar() {
       item('Deep Research...', 'claude.research'),
       item('Run an Agent Swarm...', 'claude.swarm', { disabled: noProject }),
       '-',
-      item('Models and Providers', 'claude.models'),
+      item('AI Accounts and Models', 'claude.models'),
       item('AI Plugins and Skills', 'claude.aiPlugins'),
       item('Browse Plugin Catalog', 'extensions.catalog'),
     ],
@@ -126,7 +126,7 @@ export default function TitleBar() {
         <span>{project ? project.name : 'Mindbase'}</span>
         {running > 0 && (
           <span className="row" style={{ gap: 4, color: 'var(--claude)' }}>
-            <span className="dot running" /> Claude working
+            <span className="dot running" /> AI working
           </span>
         )}
       </button>
@@ -137,7 +137,7 @@ export default function TitleBar() {
         <button className="icon-btn" title="Toggle Panel (Ctrl+J)" aria-pressed={wb.layout.panel} onClick={run('workbench.action.togglePanel')}>
           <I name={wb.layout.panel ? 'layout-panel' : 'layout-panel-off'} />
         </button>
-        <button className="icon-btn" title="Toggle Claude Chat (Ctrl+Alt+B)" aria-pressed={wb.layout.aux} onClick={run('workbench.action.toggleAuxiliaryBar')}>
+        <button className="icon-btn" title="Toggle AI Chat (Ctrl+Alt+B)" aria-pressed={wb.layout.aux} onClick={run('workbench.action.toggleAuxiliaryBar')}>
           <I name={wb.layout.aux ? 'layout-sidebar-right' : 'layout-sidebar-right-off'} />
         </button>
       </div>

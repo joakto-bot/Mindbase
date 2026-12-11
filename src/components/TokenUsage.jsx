@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { LIMIT_NAMES } from '../workbench/StatusBar.jsx';
+import { useProviders } from './Models.jsx';
 
 const RANGES = [7, 30, 90];
 const SOURCES = {
@@ -14,7 +15,7 @@ const SOURCES = {
   'skill-learning': 'Skill learning',
   explain: 'Plugin explanations',
 };
-const PROVIDERS = { subscription: 'Claude subscription', anthropic: 'Anthropic API key', openrouter: 'OpenRouter', ollama: 'Ollama', custom: 'Custom endpoint' };
+const PROVIDERS = { subscription: 'Claude subscription', codex: 'ChatGPT (Codex)', gemini: 'Google Gemini', copilot: 'GitHub Copilot', qwen: 'Qwen Code', anthropic: 'Anthropic API key', openrouter: 'OpenRouter', ollama: 'Ollama', custom: 'Custom endpoint' };
 
 const total = (r) => r.in + r.cacheRead + r.cacheWrite + r.out;
 const fmtNum = (n) => {
@@ -44,7 +45,16 @@ export default function TokenUsage() {
     };
   }, [days]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const limits = Object.entries(state.limits || data?.limits || {}).filter(([k, v]) => k !== 'at' && v);
+  const { data: provs } = useProviders();
+  // limits per account (a second Claude account has its own); older data only has one set
+  const perAccount = Object.entries(state.accountLimits || data?.accountLimits || {}).filter(([, e]) => e && (Object.keys(e.windows || {}).length || e.exhausted));
+  const accountName = (id) => provs?.providers.find((p) => p.id === id)?.name || id;
+  const limits = perAccount.length
+    ? perAccount.flatMap(([id, e]) => [
+        ...Object.entries(e.windows || {}).map(([k, v]) => [`${id}:${k}`, v, `${accountName(id)} · ${LIMIT_NAMES[k] || k}`]),
+        ...(e.exhausted && e.until > Date.now() && !Object.values(e.windows || {}).some((w) => w.status === 'rejected') ? [[`${id}:x`, { status: 'out_of_limit', resetsAt: e.until / 1000 }, `${accountName(id)} · ${e.reason || 'limit'}`]] : []),
+      ])
+    : Object.entries(state.limits || data?.limits || {}).filter(([k, v]) => k !== 'at' && v);
   const onlySubscription = !data || data.byProvider.every((p) => p.id === 'subscription');
   const t = data?.totals;
   const input = t ? t.in + t.cacheRead + t.cacheWrite : 0;
@@ -88,11 +98,11 @@ export default function TokenUsage() {
 
       {limits.length > 0 && (
         <div className="usage-limits">
-          {limits.map(([k, v]) => {
+          {limits.map(([k, v, title]) => {
             const bad = v.status && v.status !== 'allowed';
             return (
               <div key={k} className={`usage-limit ${bad ? 'bad' : ''}`}>
-                <span className="lbl">{LIMIT_NAMES[k] || k}</span>
+                <span className="lbl">{title || LIMIT_NAMES[k] || k}</span>
                 <span className="val">
                   {bad ? '⚠ ' : '✓ '}
                   {String(v.status || 'unknown').replace(/_/g, ' ')}

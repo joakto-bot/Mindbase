@@ -7,7 +7,7 @@ export const BUILTIN_VIEWS = [
   { id: 'explorer', title: 'Explorer', icon: 'files', kb: 'Ctrl+Shift+E' },
   { id: 'search', title: 'Search', icon: 'search', kb: 'Ctrl+Shift+F' },
   { id: 'scm', title: 'Source Control', icon: 'source-control', kb: 'Ctrl+Shift+G' },
-  { id: 'chats', title: 'Claude Chats', icon: 'comment-discussion', kb: 'Ctrl+Shift+Y' },
+  { id: 'chats', title: 'AI Chats', icon: 'comment-discussion', kb: 'Ctrl+Shift+Y' },
   { id: 'memory', title: 'Memory', icon: 'circuit-board', kb: 'Ctrl+Shift+M' },
   { id: 'automations', title: 'Automations', icon: 'watch' },
   { id: 'projects', title: 'Projects', icon: 'project' },

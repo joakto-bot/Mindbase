@@ -9,117 +9,12 @@ import { api } from '../../lib/api.js';
 import { useStore } from '../../lib/store.jsx';
 import { useWB } from '../../workbench/wb.jsx';
 import { I, useContextMenu } from '../../workbench/parts.jsx';
-import { useSize } from './common.jsx';
+import { usePalette, useSize } from './common.jsx';
+import { buildTree, freeTone, spaceSlots, spaceSlug, STATUS_ICON, toneColor, TYPE_ICON } from './model.js';
 import '../../styles/mindmap.css';
 
-const PALETTE = ['#5b8def', '#f2994a', '#3ccf91', '#b57cf6', '#f6c343', '#f25f8c', '#2bc4cf', '#8c9cff', '#e8735a', '#7bc96f'];
-const TYPE_ICON = { decision: 'law', knowledge: 'book', problem: 'bug', idea: 'lightbulb', resource: 'link', person: 'person', preference: 'heart', research: 'beaker', session: 'comment-discussion', hub: 'circle-large-outline', note: 'note', goal: 'target', 'claude memory': 'sparkle', feedback: 'feedback', project: 'project', user: 'account', reference: 'link-external' };
-const STATUS_ICON = { done: 'pass-filled', doing: 'sync', blocked: 'error', todo: 'circle-large-outline' };
-const SPACE_ICON = { general: 'library', product: 'package', tech: 'code', design: 'symbol-color', business: 'briefcase' };
-const HELP = 'Tab: add child · Enter: add sibling · F2: rename · Del: archive · Space: fold · drag a note onto another to move it';
-
-const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0;
-const titleCase = (s) => String(s).replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-const spaceSlug = (s) =>
-  String(s)
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
-    .replace(/Ł/g, 'L')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40) || 'general';
-const stripLinks = (s) => String(s).replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '$1');
+const HELP = 'Tab: add child, Enter: add sibling, F2: rename, Del: archive, Space: fold. Drag a note onto another to move it.';
 const editableNote = (n) => n?.kind === 'note' && n.mem?.id?.startsWith('knowledge:');
-
-// ---------- tree ----------
-
-function buildTree(data, plan, project) {
-  const root = { id: 'root', kind: 'root', title: plan?.title || project.name, sub: stripLinks(plan?.mainGoal || '').split('\n')[0], children: [] };
-  const byId = new Map(data.nodes.map((n) => [n.id, n]));
-  const parentOf = new Map();
-  for (const l of data.links) {
-    if (l.rel !== 'part_of') continue;
-    parentOf.set(l.source.id || l.source, l.target.id || l.target);
-  }
-
-  // Goals branch from PROJECT.md (always there, so goals can be added from the map)
-  const goals = { id: 'b:goals', kind: 'branch', role: 'goals', title: 'Goals', icon: 'target', children: [] };
-  const items = new Map();
-  for (const g of plan?.goals || []) {
-    const it = { id: `goal:${g.line}`, kind: 'goal', title: stripLinks(g.text), status: g.status, line: g.line, mem: byId.get(`goal:${g.line}`), progress: { done: g.tasks.filter((t) => t.status === 'done').length, total: g.tasks.length }, children: [] };
-    it.children = g.tasks.map((t) => ({ id: `task:${t.line}`, kind: 'task', title: stripLinks(t.text), status: t.status, line: t.line, children: [] }));
-    items.set(it.id, it);
-    goals.children.push(it);
-  }
-  for (const t of plan?.tasks || []) goals.children.push({ id: `task:${t.line}`, kind: 'task', title: stripLinks(t.text), status: t.status, line: t.line, children: [] });
-
-  const spaces = new Map();
-  const research = { id: 'b:research', kind: 'branch', role: 'research', title: 'Research', icon: 'beaker', children: [] };
-  const claude = { id: 'b:claude', kind: 'branch', role: 'claude', title: 'Claude memory', icon: 'sparkle', children: [] };
-  const spaceBranch = (sp) => {
-    if (!spaces.has(sp)) spaces.set(sp, { id: `space:${sp}`, kind: 'branch', role: 'space', space: sp, title: titleCase(sp), icon: SPACE_ICON[sp] || 'tag', children: [] });
-    return spaces.get(sp);
-  };
-  const notes = data.nodes.filter((n) => (n.group === 'knowledge' || n.group === 'claude') && !n.generated && n.type !== 'index').sort((a, b) => String(a.created).localeCompare(String(b.created)));
-  // a hub note hanging off the project names its space's branch
-  for (const n of notes) {
-    if (n.group !== 'knowledge' || n.id.startsWith('research:') || n.type !== 'hub') continue;
-    const p = parentOf.get(n.id);
-    if (p && p !== 'PROJECT') continue;
-    const b = spaceBranch(n.space || 'general');
-    if (b.hub) continue;
-    b.hub = n;
-    b.mem = n;
-    b.title = n.title;
-    items.set(n.id, b);
-  }
-  for (const n of notes) {
-    if (items.has(n.id)) continue;
-    items.set(n.id, { id: n.id, kind: 'note', title: n.title, type: n.type, mem: n, children: [] });
-  }
-  const homeOf = (n) => (n.group === 'claude' ? claude : n.id.startsWith('research:') ? research : spaceBranch(n.space || 'general'));
-  const hasCycle = (id) => {
-    const seen = new Set([id]);
-    let cur = parentOf.get(id);
-    for (let i = 0; cur && i < 64; i++) {
-      if (seen.has(cur)) return true;
-      seen.add(cur);
-      cur = parentOf.get(cur);
-    }
-    return false;
-  };
-  for (const n of notes) {
-    const it = items.get(n.id);
-    if (it.kind === 'branch') continue;
-    const p = parentOf.get(n.id);
-    const parent = p && items.get(p);
-    if (parent && parent !== it && !hasCycle(n.id)) parent.children.push(it);
-    else homeOf(n).children.push(it);
-  }
-
-  const sp = [...spaces.values()].sort((a, b) => (a.space === 'general' ? -1 : b.space === 'general' ? 1 : a.title.localeCompare(b.title)));
-  root.children = [goals, ...sp, ...(research.children.length ? [research] : []), ...(claude.children.length ? [claude] : [])];
-
-  // colours: Goals first, every other branch a stable colour from its id
-  const used = new Set([0]);
-  goals.color = PALETTE[0];
-  for (const b of root.children.slice(1)) {
-    let i = 1 + (hash(b.id) % (PALETTE.length - 1));
-    for (let k = 0; used.has(i) && k < PALETTE.length; k++) i = 1 + (i % (PALETTE.length - 1));
-    used.add(i);
-    b.color = PALETTE[i];
-  }
-  const paint = (n, color, parent) => {
-    n.color = n.color || color;
-    n.parent = parent;
-    for (const c of n.children) paint(c, n.color, n);
-  };
-  for (const b of root.children) paint(b, b.color, root);
-  root.parent = null;
-  return root;
-}
 
 // ---------- measuring and layout ----------
 
@@ -203,7 +98,7 @@ function layout(root, isFolded, editingId, draft, fam) {
   measure(root, fam);
   all.push(root);
   const l1 = [...root.children];
-  if (draft && draft.parentId === 'root') l1.push({ id: '__draft', kind: 'draft', title: draft.title || ' ', color: PALETTE[(l1.length + 3) % PALETTE.length], children: [], parent: root });
+  if (draft && draft.parentId === 'root') l1.push({ id: '__draft', kind: 'draft', title: draft.title || ' ', color: draft.color, children: [], parent: root });
   root.vis = l1;
   // balance the two sides by size, keeping the order (first half right, MindNode-style)
   for (const b of l1) prep(b, 1, 1);
@@ -300,9 +195,12 @@ function ribbon([x0, y0], [x1, y1], w0, w1) {
 
 // ---------- component ----------
 
-export default function MindMap({ data, plan, project, onSelect, selectedId, onChanged }) {
+export default function MindMap({ data, plan, project, onSelect, selectedId, onChanged, slots: slotsIn }) {
   const { toast } = useStore();
   const wb = useWB();
+  const pal = usePalette();
+  // slots come from the unfiltered memory (MemoryView), so filtering never repaints a branch
+  const slots = useMemo(() => slotsIn || spaceSlots(data.nodes), [slotsIn, data]);
   const [wrap, size] = useSize();
   const [openMenu, menuEl] = useContextMenu();
   const store = `mm:${project.id}`;
@@ -332,7 +230,7 @@ export default function MindMap({ data, plan, project, onSelect, selectedId, onC
     localStorage.setItem(store, JSON.stringify({ folds, view, links: showLinks, focus }));
   }, [store, folds, view, showLinks, focus]);
 
-  const tree = useMemo(() => buildTree(data, plan, project), [data, plan, project]);
+  const tree = useMemo(() => buildTree(data, plan, project, slots, pal), [data, plan, project, slots, pal]);
   const isFolded = useCallback((n) => (folds[n.id] !== undefined ? folds[n.id] : n.depth >= 2 && n.children.length > 0 && n.kind !== 'goal'), [folds]);
   const nodes = useMemo(() => layout(tree, isFolded, editing, draft, fam), [tree, isFolded, editing, draft, fam]);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
@@ -526,7 +424,8 @@ export default function MindMap({ data, plan, project, onSelect, selectedId, onC
   const startAdd = (parent) => {
     if (!parent) return;
     setFolds((f) => ({ ...f, [parent.id]: false }));
-    setDraft({ parentId: parent.id, title: '' });
+    // a new main branch is a new space: show it in the next free slot
+    setDraft({ parentId: parent.id, title: '', color: parent.kind === 'root' ? toneColor(pal, freeTone(slots)) : undefined });
     setEditing(null);
   };
   const addSibling = (n) => (n.kind === 'root' ? startAdd(n) : startAdd(n.parent));
@@ -862,7 +761,7 @@ function nodesAll(root) {
 
 function MapNode({ n, selected, dim, dropTarget, dragged, folded, editing, draft, onHover, onFold, onAdd, onDraft, onCommit, onCancel }) {
   const cls = ['mm-node', n.children.length > 0 && 'kids', `k-${n.kind}`, `d-${Math.min(n.depth, 3)}`, n.side < 0 ? 'left' : 'right', selected && 'sel', dim && 'dim', dropTarget && 'drop', dragged && 'dragged', n.mem?.status && n.mem.status !== 'active' && `st-${n.mem.status}`, n.status && `ts-${n.status}`].filter(Boolean).join(' ');
-  const style = { transform: `translate(${n.left}px, ${n.top}px)`, width: n.w, height: n.h, '--c': n.color || 'var(--claude)', font: n.font };
+  const style = { transform: `translate(${n.left}px, ${n.top}px)`, width: n.w, height: n.h, '--c': n.color || 'var(--mem-other)', font: n.font };
   const input = (editing || draft) && (
     <input
       className="mm-input"
@@ -947,7 +846,7 @@ function MiniMap({ nodes, bounds, view, size, onJump }) {
       aria-label="Overview"
     >
       {nodes.map((n) => (
-        <rect key={n.id} x={n.left * s + ox} y={n.top * s + oy} width={Math.max(2, n.w * s)} height={Math.max(1.5, n.h * s * (n.depth > 1 ? 0.35 : 1))} rx={n.depth > 1 ? 0.5 : 2} fill={n.kind === 'root' ? 'var(--claude)' : n.color} opacity={n.depth > 1 ? 0.75 : 1} />
+        <rect key={n.id} x={n.left * s + ox} y={n.top * s + oy} width={Math.max(2, n.w * s)} height={Math.max(1.5, n.h * s * (n.depth > 1 ? 0.35 : 1))} rx={n.depth > 1 ? 0.5 : 2} fill={n.kind === 'root' ? 'var(--wb-fg)' : n.color} opacity={n.depth > 1 ? 0.6 : 0.9} />
       ))}
       <rect className="vp" x={vx} y={vy} width={vw} height={vh} rx="3" />
     </svg>
