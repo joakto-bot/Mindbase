@@ -263,6 +263,8 @@ export default function ModelsPage() {
         Connect the AI you already pay for. Sign in to a subscription app (Claude, ChatGPT, Gemini, GitHub Copilot, Qwen) or add an API provider. Every chat can use any of them: pick the provider and model under the message box. Plugins, skills and permission prompts are Claude Code features, so they work with Claude and the API providers; the other apps run with their own tools.
       </p>
 
+      <OrchestratorSection providers={data.providers} />
+
       <h2 className="section-title" style={{ marginTop: 20 }}>
         Subscription accounts
       </h2>
@@ -559,6 +561,32 @@ function ExtraAccountCard({ provider, label, testing, result, onTest, onRemove, 
 }
 
 // "When a limit runs out": the fallback order and how a chat moves to the next account.
+// The model behind Auto and Multi in the chat's model menu (server/router.mjs). null = the strongest available.
+function OrchestratorSection({ providers }) {
+  const { state, saveSettings, toast } = useStore();
+  const saved = state.settings?.['models.orchestrator'] || null;
+  const gone = saved && !providers.some((p) => p.id === saved.provider);
+  const save = (v) => saveSettings({ 'models.orchestrator': v }).catch((e) => toast(e.message, 'error'));
+  return (
+    <section className="panel pad-panel" aria-label="Orchestrator" style={{ marginTop: 16, maxWidth: 760 }}>
+      <h2 className="section-title" style={{ margin: 0 }}>
+        Orchestrator (Auto and Multi)
+      </h2>
+      <p className="muted small-text" style={{ margin: '4px 0 10px', maxWidth: '75ch' }}>
+        Auto and Multi in the chat's model menu ask this model which of the project's models fits a task. It runs once per Auto message and once per Multi task, so a strong model chooses better but costs more.
+      </p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <select className="select" aria-label="Orchestrator" value={saved && !gone ? 'pick' : 'strongest'} onChange={(e) => save(e.target.value === 'strongest' ? null : { provider: providers[0]?.id || 'subscription', model: providers[0]?.kind === 'subscription' ? 'opus' : '' })}>
+          <option value="strongest">Strongest available (default)</option>
+          <option value="pick">A model I choose</option>
+        </select>
+        {saved && !gone && <ModelPicker provider={saved.provider} model={saved.model} onChange={(v) => save({ provider: v.provider, model: v.model })} />}
+      </div>
+      {gone && <p className="small-text" style={{ color: 'var(--s-warn)', margin: '6px 0 0' }}>The chosen provider was removed; the strongest available model is used.</p>}
+    </section>
+  );
+}
+
 function FailoverSection({ providers }) {
   const { state, saveSettings, toast } = useStore();
   const set = state.settings || {};
