@@ -634,7 +634,7 @@ function Transcript({ project, session, onSession, items = [], draft, transient 
               What should we do in <b>{project.name}</b>?
             </span>
           </div>
-          <span>The AI knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project. Pick a mode under the message box: Plan, Loop, Deep Research or Swarm.</span>
+          <span>The AI knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project. Pick a mode under the message box: Plan, Loop or Deep Research. In the model menu, Auto picks a model for each message and Multi splits a task into parallel agents.</span>
           <div className="tips">
             {tips.map(([t, mode]) => (
               <button key={t} onClick={() => wb.focusChat({ text: t, mode })}>
@@ -899,6 +899,7 @@ function Composer({ project, session, slash, onSession, where }) {
     const s = wb.composerSeed;
     if (!s || (where === 'editor' && wb.layout.aux)) return;
     if (s.mode) setMode(s.mode);
+    if (s.route) saveOpts({ ...opts, route: s.route });
     if (s.text) setText(s.text);
     if (s.attach) setAttach((a) => (a.includes(s.attach) ? a : [...a, s.attach]));
     setTimeout(() => ta.current?.focus(), 30);
@@ -1185,7 +1186,8 @@ function Composer({ project, session, slash, onSession, where }) {
             }
           >
             <I name="sparkle" />
-            <span>Auto</span>
+            {/* "Auto" alone is the model menu's Auto now */}
+            <span>Skills</span>
           </button>
           <button className="tool-pill" title="Reasoning effort" onClick={pickEffort}>
             <I name="dashboard" />

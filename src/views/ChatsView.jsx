@@ -1,4 +1,4 @@
-// AI chats: the open project's conversations and swarms, and Quick Chats (no project), with status and actions.
+// AI chats: the open project's conversations and Multi lane groups, and Quick Chats (no project), with status and actions.
 import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
@@ -66,7 +66,7 @@ export default function ChatsView() {
         <span className="actions">
           {wb.projectId && <IconBtn icon="add" title="New Project Chat (Ctrl+Alt+N)" onClick={() => (wb.openChat(wb.projectId, null), wb.focusChat())} />}
           <IconBtn icon="comment" title="New Quick Chat, no project (Ctrl+Alt+Q)" onClick={() => wb.runCommand('claude.quickChat')} />
-          {wb.projectId && <IconBtn icon="organization" title="Run an Agent Swarm" onClick={() => wb.runCommand('claude.swarm')} />}
+          {wb.projectId && <IconBtn icon="organization" title="Multi: Split a Task into Parallel Agents" onClick={() => wb.runCommand('claude.multi')} />}
         </span>
       </div>
       <div className="side-filter">
@@ -76,7 +76,7 @@ export default function ChatsView() {
         {wb.projectId && (
           <>
             {groups.swarms.map((g) => (
-              <Section key={g[0].group} id={`swarm:${g[0].group}`} title={`Swarm · ${g.length} agents`}>
+              <Section key={g[0].group} id={`swarm:${g[0].group}`} title={`${g[0].title?.startsWith('Swarm') ? 'Swarm' : 'Multi'} · ${g.length} agents`}>
                 {g.map((s) => (
                   <Row key={s.key} s={s} />
                 ))}

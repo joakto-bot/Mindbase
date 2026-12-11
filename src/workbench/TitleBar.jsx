@@ -82,7 +82,7 @@ export default function TitleBar() {
       item('Plan a Task...', 'claude.plan'),
       item('Start a Loop Toward a Goal...', 'claude.loop', { disabled: noProject }),
       item('Deep Research...', 'claude.research'),
-      item('Run an Agent Swarm...', 'claude.swarm', { disabled: noProject }),
+      item('Multi: Split a Task into Parallel Agents...', 'claude.multi', { disabled: noProject }),
       '-',
       item('AI Accounts and Models', 'claude.models'),
       item('AI Plugins and Skills', 'claude.aiPlugins'),

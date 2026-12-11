@@ -254,7 +254,7 @@ export default function Workbench() {
       { id: 'claude.plan', title: 'Plan a Task...', category: 'AI', run: () => wb.focusChat({ mode: 'plan' }) },
       { id: 'claude.loop', title: 'Start a Loop Toward a Goal...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'loop' })) },
       { id: 'claude.research', title: 'Deep Research...', category: 'AI', run: () => wb.focusChat({ mode: 'research' }) },
-      { id: 'claude.swarm', title: 'Run an Agent Swarm...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'swarm' })) },
+      { id: 'claude.multi', title: 'Multi: Split a Task into Parallel Agents...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'chat', route: 'multi' })) },
       { id: 'claude.openChatInEditor', title: 'Open Current Chat in Editor', category: 'AI', run: () => wb.chatKey && wb.openEditor('chat', { key: wb.chatKey, quick: wb.chatScope === 'quick' || undefined }) },
       { id: 'claude.models', title: 'AI Accounts, Models and Providers', category: 'AI', run: () => wb.openEditor('settings', { section: 'models' }) },
       { id: 'claude.aiPlugins', title: 'AI Plugins and Skills (All Settings)', category: 'Preferences', run: () => wb.openEditor('settings', { section: 'ai' }) },
