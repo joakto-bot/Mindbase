@@ -16,6 +16,7 @@ import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
+import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, projectDefault, modelLabel } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 import { profileForPrompt } from '../memory-engine/profile.mjs';
@@ -91,6 +92,9 @@ function meta(s) {
     slashCommands: s.init?.slash_commands || [],
     model: s.init?.model || null,
     pick: s.pick || null,
+    route: s.options?.route || null, // 'auto' | 'multi' | null: the orchestrator picks the model (router.mjs)
+    autoPick: s.autoPick || null, // { provider, model, why } of the last Auto turn
+    parent: s.parent || null, // the Multi chat that started this lane
     engine: s.engine || null,
     home: s.home || null, // the chat's own { provider, model } while a fallback account answers
     waiting: s.waiting || null, // { until, reason, prompt, turnPrompt } while every account is out of its limit
@@ -174,6 +178,8 @@ function loadOrCreate(projectId, key) {
     pending: new Map(),
     loop: null,
     pick: stored?.pick || null,
+    autoPick: stored?.autoPick || null,
+    parent: stored?.parent || null,
     engine: stored?.engine || null, // { kind, id, provider }: the conversation id of a non-Claude engine, for resuming
     engineRun: null,
     home: stored?.home || null,
@@ -1033,9 +1039,11 @@ export function send(projectId, key, body) {
   return meta(s);
 }
 
-// Auto-pick runs once per conversation (or on request), before the first turn that needs it.
+// Auto routing runs before every turn of an Auto chat. Auto-pick of skills runs once per conversation (or on
+// request), before the first turn that needs it.
 async function startTurn(s, prompt, task, repick) {
   let engine = false;
+  if (s.options.route === 'auto') await autoRoute(s, task).catch(() => {});
   try {
     engine = isEngineKind(getProvider(s.options.provider).kind);
   } catch {
@@ -1057,6 +1065,34 @@ async function startTurn(s, prompt, task, repick) {
     }
   }
   return sendRaw(s, prompt);
+}
+
+// Auto: the orchestrator picks one of the project's models for this message. A failure keeps the current model.
+async function autoRoute(s, task) {
+  const p = getProject(s.projectId);
+  const models = p.config.models || [];
+  if (models.length < 2) return;
+  s.status = 'running';
+  broadcast({ t: 'transient', key: s.key, text: 'Choosing a model for this task…' });
+  emitMeta(s);
+  const providers = listProviders();
+  const current = entryOf(s.options);
+  try {
+    const entry = orchestratorEntry(getSettings(), providers, models);
+    const answer = await askOrchestrator(routePrompt(task, describeModels(models, providers), current), { projectId: s.projectId, entry });
+    const pick = validatePick(answer, models);
+    if (!pick) throw new Error('it named a model that is not in this project');
+    s.options = withPick(s.options, pick);
+    s.autoPick = pick;
+    s.home = null;
+    addItem(s, { kind: 'note', tone: 'info', route: pick, text: `Auto → ${modelLabel(pick, providers)}${pick.why ? `: ${pick.why}` : ''}` });
+  } catch (e) {
+    const def = projectDefault(p.config);
+    const ok = models.some((m) => sameEntry(entryOf(m), current));
+    if (!ok && def) s.options = withPick(s.options, def);
+    addItem(s, { kind: 'note', tone: 'warn', text: `Auto could not pick a model (${String(e.message || e).slice(0, 200)}). Using ${modelLabel(entryOf(s.options), providers)}.` });
+  }
+  emitMeta(s);
 }
 
 export function repick(projectId, key) {
@@ -1251,7 +1287,9 @@ export function renameSession(projectId, key, title) {
 export function setSessionOptions(projectId, key, options) {
   const s = loadOrCreate(projectId, key);
   if (options?.provider && !sameEntry(entryOf(options), entryOf(s.options))) s.home = null;
-  s.options = { ...s.options, ...options };
+  // picking a normal model leaves Auto/Multi
+  const next = (options?.model || options?.provider) && !('route' in options) ? { ...options, route: null } : options;
+  s.options = { ...s.options, ...next };
   flushYolo(s);
   emitMeta(s);
   persistIndex(getProject(projectId));

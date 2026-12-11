@@ -90,6 +90,27 @@ export function validateParts(answer, projectModels, fallback) {
     });
 }
 
+// Options for a turn on the picked model; the route (auto/multi) and everything else stay.
+export function withPick(options, pick) {
+  return { ...options, provider: provOf(pick), model: pick.model };
+}
+
+// The project's default model when it is one of the project's models, else the first project model.
+export function projectDefault(config) {
+  const models = config?.models || [];
+  const d = config?.defaults || {};
+  const hit = d.model && findIn(models, { provider: d.provider, model: d.model });
+  const e = hit || models[0] || (d.model ? { provider: d.provider, model: d.model } : null);
+  return e ? { provider: provOf(e), model: e.model } : null;
+}
+
+// Short display name, as in the chat's model menu: "Sonnet", or "qwen/qwen3-coder:free · OpenRouter".
+export function modelLabel(entry, providers) {
+  const p = (providers || []).find((x) => x.id === provOf(entry));
+  const nice = /^(opus|sonnet|haiku|fable|default)$/.test(entry?.model) ? entry.model[0].toUpperCase() + entry.model.slice(1) : String(entry?.model || '');
+  return !p || p.kind === 'subscription' ? nice : `${nice} · ${p.name}`;
+}
+
 // Asks the orchestrator entry { provider, model } and returns the parsed JSON answer.
 export async function askOrchestrator(prompt, { projectId = null, entry } = {}) {
   if (!entry?.model) throw new Error('no orchestrator model is available');
