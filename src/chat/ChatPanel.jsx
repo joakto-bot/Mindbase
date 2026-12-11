@@ -551,7 +551,15 @@ function Transcript({ project, session, onSession, items = [], draft, transient 
           project,
           providers: providers?.providers,
           opts: session.options || {},
-          onPick: (patch) => api.put(`/api/projects/${project.id}/sessions/${session.key}`, { options: { ...session.options, ...patch } }).catch((er) => toast(er.message, 'error')),
+          // a model picked here answers the next message only; Auto picks again after that
+          onPick: (patch) => {
+            const once = patch.model && session.options?.route === 'auto';
+            const options = once ? { ...session.options, autoOnce: { provider: patch.provider, model: patch.model } } : { ...session.options, ...patch };
+            api
+              .put(`/api/projects/${project.id}/sessions/${session.key}`, { options })
+              .then(() => once && toast(`${shortLabel(patch, providers?.providers)} answers your next message; then Auto picks again.`, 'info'))
+              .catch((er) => toast(er.message, 'error'));
+          },
           onOther: () => wb.openEditor('settings', { section: 'models' }),
           onEdit: () => wb.openEditor('settings', { section: 'project' }),
         }),

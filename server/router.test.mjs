@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt, cliErrorText } from './router.mjs';
+import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt, cliErrorText, takeOnce } from './router.mjs';
 import { parseJsonAnswer } from './util.mjs';
 
 const PM = [{ provider: 'subscription', model: 'opus' }, { provider: 'subscription', model: 'haiku' }, { provider: 'or1', model: 'qwen/qwen3-coder:free' }];
@@ -76,4 +76,15 @@ test('cliErrorText turns the CLI json envelope into its message', () => {
   assert.equal(cliErrorText(JSON.stringify({ is_error: true, result: 'Not logged in · Please run /login', usage: {} })), 'Not logged in · Please run /login');
   assert.equal(cliErrorText('spawn claude ENOENT'), 'spawn claude ENOENT');
   assert.equal(cliErrorText('x'.repeat(500)).length, 200);
+});
+test('takeOnce uses a one-message pick from the project and clears it', () => {
+  const r = takeOnce({ route: 'auto', provider: 'subscription', model: 'opus', autoOnce: { provider: 'subscription', model: 'haiku' } }, PM);
+  assert.deepEqual(r.pick, { provider: 'subscription', model: 'haiku', why: 'your pick for this message' });
+  assert.deepEqual(r.options, { route: 'auto', provider: 'subscription', model: 'haiku' });
+});
+test('takeOnce ignores a missing or foreign pick but still clears it', () => {
+  assert.equal(takeOnce({ route: 'auto' }, PM).pick, null);
+  const r = takeOnce({ route: 'auto', model: 'opus', autoOnce: { provider: 'x', model: 'y' } }, PM);
+  assert.equal(r.pick, null);
+  assert.equal('autoOnce' in r.options, false);
 });

@@ -16,7 +16,7 @@ import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
-import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, projectDefault, modelLabel, planParts, validateParts, lanePrompt, splitPrompt, MAX_PARTS } from './router.mjs';
+import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, planParts, validateParts, lanePrompt, splitPrompt, MAX_PARTS } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 import { profileForPrompt } from '../memory-engine/profile.mjs';
@@ -1098,6 +1098,15 @@ async function startTurn(s, prompt, task, repick) {
 async function autoRoute(s, task) {
   const p = getProject(s.projectId);
   const models = p.config.models || [];
+  // the user picked a model for this one message from the "Auto →" line
+  const once = takeOnce(s.options, models);
+  s.options = once.options;
+  if (once.pick) {
+    s.autoPick = once.pick;
+    s.home = null;
+    addItem(s, { kind: 'note', tone: 'info', route: once.pick, text: `Auto → ${modelLabel(once.pick, listProviders())}: ${once.pick.why}` });
+    return emitMeta(s);
+  }
   if (models.length < 2) return;
   s.status = 'running';
   broadcast({ t: 'transient', key: s.key, text: 'Choosing a model for this task…' });

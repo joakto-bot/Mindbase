@@ -111,6 +111,16 @@ export function withPick(options, pick) {
   return { ...options, provider: provOf(pick), model: pick.model };
 }
 
+// A model the user picked from the "Auto →" line for the next message only (options.autoOnce). Returns the
+// options without it and, when it is a project model, the pick to use instead of asking the orchestrator.
+export function takeOnce(options, projectModels) {
+  const { autoOnce, ...rest } = options || {};
+  const hit = autoOnce?.model && findIn(projectModels, autoOnce);
+  if (!hit) return { options: rest, pick: null };
+  const pick = { provider: provOf(hit), model: hit.model, why: 'your pick for this message' };
+  return { options: withPick(rest, pick), pick };
+}
+
 // The project's default model when it is one of the project's models, else the first project model.
 export function projectDefault(config) {
   const models = config?.models || [];
