@@ -127,6 +127,18 @@ export function modelLabel(entry, providers) {
   return !p || p.kind === 'subscription' ? nice : `${nice} · ${p.name}`;
 }
 
+// A readable reason from a failed CLI call: the "result" of its --output-format json envelope, or the text itself.
+export function cliErrorText(raw) {
+  const text = String(raw ?? '');
+  try {
+    const j = JSON.parse(text);
+    if (j && typeof j === 'object' && (j.result || j.error)) return clip(j.result || j.error, 200);
+  } catch {
+    // not JSON
+  }
+  return clip(text, 200);
+}
+
 // Asks the orchestrator entry { provider, model } and returns the parsed JSON answer.
 export async function askOrchestrator(prompt, { projectId = null, entry } = {}) {
   if (!entry?.model) throw new Error('no orchestrator model is available');
@@ -141,7 +153,17 @@ export async function askOrchestrator(prompt, { projectId = null, entry } = {}) 
   }
   const { env, model } = await processEnv(entry.provider, entry.model);
   // "--tools=" rather than "--tools", "": Windows drops empty arguments
-  const out = await runClaude(['-p', '--model', model, '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools='], { input: prompt, env, timeoutMs: 90000, cwd: DATA_DIR });
+  let out;
+  try {
+    out = await runClaude(['-p', '--model', model, '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools='], { input: prompt, env, timeoutMs: 90000, cwd: DATA_DIR });
+  } catch (e) {
+    throw new Error(cliErrorText(e.message));
+  }
   trackJson(out, { source: 'router', projectId, provider: p.id });
+  try {
+    if (JSON.parse(out).is_error) throw new Error(cliErrorText(out));
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+  }
   return parseJsonAnswer(out);
 }

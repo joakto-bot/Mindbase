@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt } from './router.mjs';
+import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt, cliErrorText } from './router.mjs';
 import { parseJsonAnswer } from './util.mjs';
 
 const PM = [{ provider: 'subscription', model: 'opus' }, { provider: 'subscription', model: 'haiku' }, { provider: 'or1', model: 'qwen/qwen3-coder:free' }];
@@ -71,4 +71,9 @@ test('lanePrompt names the agent and the other parts', () => {
   assert.match(t, /agent 2 of 2/);
   assert.match(t, /1\. a/);
   assert.match(t, /Your task: b/);
+});
+test('cliErrorText turns the CLI json envelope into its message', () => {
+  assert.equal(cliErrorText(JSON.stringify({ is_error: true, result: 'Not logged in · Please run /login', usage: {} })), 'Not logged in · Please run /login');
+  assert.equal(cliErrorText('spawn claude ENOENT'), 'spawn claude ENOENT');
+  assert.equal(cliErrorText('x'.repeat(500)).length, 200);
 });
