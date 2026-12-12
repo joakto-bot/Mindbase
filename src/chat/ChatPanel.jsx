@@ -438,7 +438,7 @@ function MultiPlanCard({ item, ctx }) {
     <div className={`cc-multi ${item.status}`}>
       <div className="cc-multi-head">
         <I name="organization" /> Multi · {parts.length} {parts.length === 1 ? 'part' : 'parts'}
-        <span className="cc-multi-status">{pending ? 'waiting for Run' : item.status === 'started' ? 'started' : 'cancelled'}</span>
+        <span className="cc-multi-status">{pending ? 'waiting for Run' : { started: 'started', summarizing: 'summarizing…', done: 'done' }[item.status] || 'cancelled'}</span>
       </div>
       <ol className="cc-multi-parts">
         {parts.map((p, i) => (

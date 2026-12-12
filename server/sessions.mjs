@@ -16,7 +16,7 @@ import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
-import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, planParts, validateParts, lanePrompt, splitPrompt, MAX_PARTS } from './router.mjs';
+import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, planParts, validateParts, lanePrompt, splitPrompt, summaryPrompt, MAX_PARTS } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 import { profileForPrompt } from '../memory-engine/profile.mjs';
@@ -404,6 +404,7 @@ async function spawnProcess(s) {
     s.killedOnPurpose = false;
     emitMeta(s);
     persistIndex(getProject(s.projectId));
+    if (wasRunning) afterLaneTurn(s);
   });
 }
 
@@ -595,6 +596,7 @@ function onResult(s, ev) {
   }
   emitMeta(s);
   persistIndex(getProject(s.projectId));
+  afterLaneTurn(s);
 }
 
 function fireWaiters(s, text, ev) {
@@ -730,6 +732,7 @@ function startWaiting(s, prompt, reason) {
     fireWaiters(s, '', { is_error: true, result: reason });
     emitMeta(s);
     persistIndex(getProject(s.projectId));
+    afterLaneTurn(s);
     return;
   }
   const ids = providerIds();
@@ -829,6 +832,7 @@ async function sendRaw(s, text, { retry = false } = {}) {
     s.status = 'idle';
     addItem(s, { kind: 'note', tone: 'error', text: e.message });
     emitMeta(s);
+    afterLaneTurn(s);
     return;
   }
   const engine = isEngineKind(prov.kind);
@@ -851,6 +855,7 @@ async function sendRaw(s, text, { retry = false } = {}) {
       s.status = 'idle';
       addItem(s, { kind: 'note', tone: 'error', text: e.message });
       emitMeta(s);
+      afterLaneTurn(s);
       return;
     }
   }
@@ -996,6 +1001,7 @@ async function startEngineTurn(s, text, prov) {
     s.status = 'idle';
     addItem(s, { kind: 'note', tone: 'error', text: e.message });
     emitMeta(s);
+    afterLaneTurn(s);
   }
 }
 
@@ -1233,6 +1239,71 @@ export function cancelMulti(projectId, key, body = {}) {
   const item = planItem(s, body.itemId);
   updateItem(s, { ...item, status: 'cancelled' });
   return { ok: true };
+}
+
+const BUSY = new Set(['running', 'permission', 'waiting']);
+const summarizing = new Set(); // multi-plan item ids being summarized
+
+// What a lane did: its answers (newest kept when trimmed), whether its work has ended, and the last error.
+function laneState(projectId, key) {
+  const live = sessions.get(key);
+  let items = [];
+  try {
+    items = getTranscript(projectId, key);
+  } catch {
+    return { ended: true, text: '', error: 'the chat is missing' };
+  }
+  const text = items
+    .filter((x) => x.kind === 'assistant' && !x.parent)
+    .map((x) => (x.blocks || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'))
+    .filter((t) => t.trim())
+    .join('\n\n');
+  const last = [...items].reverse().find((x) => x.kind === 'result' || (x.kind === 'note' && x.tone === 'error'));
+  const busy = live && (BUSY.has(live.status) || live.queue?.length);
+  const error = !last ? '' : last.kind === 'note' ? last.text : last.isError ? (last.errors || []).join('; ') || last.subtype || 'error' : '';
+  return { ended: !!last && !busy, text, error };
+}
+
+// A Multi lane finished a turn: when every lane of its plan has ended, the orchestrator summarizes their work
+// in the chat that started them.
+function afterLaneTurn(s) {
+  if (!s.parent) return;
+  setTimeout(() => {
+    let parent;
+    try {
+      parent = loadOrCreate(s.projectId, s.parent);
+    } catch {
+      return; // the Multi chat was deleted
+    }
+    const item = getTranscript(s.projectId, parent.key).find((x) => x.kind === 'multi-plan' && x.status === 'started' && (x.lanes || []).includes(s.key));
+    if (!item || summarizing.has(item.id)) return;
+    const states = item.lanes.map((k) => laneState(s.projectId, k));
+    if (!states.every((x) => x.ended)) return;
+    summarizing.add(item.id);
+    summarizeMulti(parent, item, states).finally(() => summarizing.delete(item.id));
+  }, 0);
+}
+
+async function summarizeMulti(parent, item, states) {
+  const p = getProject(parent.projectId);
+  const providers = listProviders();
+  const lanes = item.lanes.map((k, i) => ({ task: item.parts[i]?.task || '', model: modelLabel(item.parts[i], providers), ...states[i] }));
+  updateItem(parent, { ...item, status: 'summarizing' });
+  broadcast({ t: 'transient', key: parent.key, text: 'The orchestrator is summarizing the agents’ work…' });
+  let text = '';
+  try {
+    const entry = orchestratorEntry(getSettings(), providers, p.config.models || []);
+    const answer = await askOrchestrator(summaryPrompt(item.task || '', lanes), { projectId: p.id, entry });
+    text = String(answer?.summary || '').trim();
+    if (!text) throw new Error('it gave an empty summary');
+  } catch (e) {
+    addItem(parent, { kind: 'note', tone: 'warn', text: `The orchestrator could not summarize the agents’ work (${String(e.message || e).slice(0, 200)}). Their reports are below.` });
+    text = lanes.map((l, i) => `**${i + 1}. ${l.task}**${l.error ? ` (error: ${l.error})` : ''}\n\n${l.text.trim().slice(-1500) || '(no answer)'}`).join('\n\n');
+  }
+  addItem(parent, { kind: 'assistant', msgId: randomUUID(), parent: null, multiSummary: item.id, blocks: [{ type: 'text', text }] });
+  updateItem(parent, { ...item, status: 'done' });
+  emitMeta(parent);
+  persistIndex(p);
 }
 
 // YOLO: allow without asking, keep "always" rules so the CLI stops asking for the same thing in this session.

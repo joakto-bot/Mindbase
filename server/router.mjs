@@ -96,6 +96,20 @@ export function lanePrompt(i, parts, whole = '') {
   return `[Mode: Multi, agent ${i + 1} of ${parts.length}]\nYour task: ${parts[i].task}\nThe other agents work in parallel on:\n${list}\nWork only on your task and the files it needs; do not edit files the others work on. In PROJECT.md change only the status of your own task. At the end verify the result, write a memory note and describe briefly what you did.${whole ? `\nThe whole task, for context: ${clip(whole, 2000)}` : ''}`;
 }
 
+// The orchestrator's closing step: what each Multi lane reported, merged into one answer for the user.
+// lanes: [{ task, model, text, error }]
+export function summaryPrompt(whole, lanes) {
+  const per = Math.max(1500, Math.floor(24000 / Math.max(1, lanes.length)));
+  const body = lanes.map((l, i) => `## Agent ${i + 1} (${l.model || 'model'}): ${clip(l.task, 400)}\n${l.error ? `[ended with an error: ${clip(l.error, 300)}]\n` : ''}${String(l.text ?? '').trim().slice(-per) || '(no answer)'}`).join('\n\n');
+  return `Several agents worked in parallel on parts of one task in the same project. Read their final reports and write the summary for the user: what was done overall, per part in one or two lines, anything that failed or is unfinished, conflicts between the parts, and what to do next. Be short and concrete; use Markdown.
+${whole ? `\nThe whole task:\n"""\n${clip(whole, 3000)}\n"""\n` : ''}
+Reports:
+${body}
+
+Reply with only one JSON object, no prose outside it:
+{"summary": "the Markdown summary"}`;
+}
+
 // Multi: the parts of a task, each with a project model. One project model: one part, no orchestrator call.
 // ask(prompt) -> parsed JSON is injected (askOrchestrator in the app).
 export async function planParts(task, projectModels, { ask, fallback, modelsText = '' } = {}) {

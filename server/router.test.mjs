@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt, cliErrorText, takeOnce } from './router.mjs';
+import { validatePick, validateParts, strongestEntry, orchestratorEntry, describeModels, routePrompt, splitPrompt, withPick, planParts, lanePrompt, summaryPrompt, cliErrorText, takeOnce } from './router.mjs';
 import { parseJsonAnswer } from './util.mjs';
 
 const PM = [{ provider: 'subscription', model: 'opus' }, { provider: 'subscription', model: 'haiku' }, { provider: 'or1', model: 'qwen/qwen3-coder:free' }];
@@ -87,4 +87,17 @@ test('takeOnce ignores a missing or foreign pick but still clears it', () => {
   const r = takeOnce({ route: 'auto', model: 'opus', autoOnce: { provider: 'x', model: 'y' } }, PM);
   assert.equal(r.pick, null);
   assert.equal('autoOnce' in r.options, false);
+});
+
+test('summaryPrompt keeps the end of each report, marks errors and asks for JSON', () => {
+  const t = summaryPrompt('build it', [
+    { task: 'api', model: 'Opus', text: `${'x'.repeat(30000)}\nFINAL api done` },
+    { task: 'ui', model: 'Sonnet', text: '', error: 'process exited' },
+  ]);
+  assert.match(t, /FINAL api done/);
+  assert.match(t, /Agent 2 \(Sonnet\): ui/);
+  assert.match(t, /ended with an error: process exited/);
+  assert.match(t, /\(no answer\)/);
+  assert.match(t, /"summary"/);
+  assert.ok(t.length < 30000);
 });
