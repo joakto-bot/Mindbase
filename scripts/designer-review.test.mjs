@@ -96,3 +96,57 @@ test('comments stay out of the exported page, and images are commentable on the 
   assert.ok(!page.includes('data-img="hero001:image"'));
   assert.ok(R.html(doc, { editable: true }).includes('data-img="hero001:image"'));
 });
+
+test('styles marked as an AI look are flagged unless customised, and auto defaults avoid them', () => {
+  assert.ok(rules(cleanDoc('saas-clean')).includes('ai-style'));
+  assert.ok(!rules(cleanDoc('swiss')).includes('ai-style'));
+  // a palette rule already explains the editorial look, so the generic note is not repeated
+  const ed = rules(cleanDoc('editorial'));
+  assert.ok(ed.includes('warm-editorial') && !ed.includes('ai-style'));
+  const own = cleanDoc('saas-clean');
+  own.overrides = { accent: '#0f5132' };
+  assert.ok(!rules(own).includes('ai-style'));
+  // no layout starts in a style marked as an AI look, and the blank-document default is not one either
+  // (the terminal and newspaper layouts start in their namesake style on purpose: those marks are about other kinds of page)
+  for (const l of Object.values(R.LAYOUTS)) if (!['terminal', 'newspaper'].includes(l.id)) assert.ok(!R.PRESETS[l.styles[0]].ai, `${l.id} starts in ${l.styles[0]}`);
+  assert.ok(!R.PRESETS[R.DEFAULT_STYLE].ai);
+});
+
+test('glass, gradient text, stacked effects, the card kit, bento + marquee and newspaper cosplay are ideas', () => {
+  const glass = check(cleanDoc('glass-aurora'));
+  for (const r of ['glass', 'too-many-effects']) assert.ok(glass.some((f) => f.rule === r && f.severity === 'idea'), r);
+  assert.ok(rules(cleanDoc('liquid-chrome')).includes('gradient-text'));
+  const kit = cleanDoc('saas-clean');
+  kit.sections.splice(2, 0, R.newSection('bento'), R.newSection('pricing'), R.newSection('marquee'));
+  const r = rules(kit);
+  assert.ok(r.includes('card-kit'));
+  assert.ok(r.includes('bento-marquee'));
+  const news = cleanDoc('swiss');
+  news.layout = 'newspaper';
+  assert.ok(rules(news).includes('newspaper-cosplay'));
+  news.sections.splice(2, 0, R.newSection('posts'));
+  assert.ok(!rules(news).includes('newspaper-cosplay'));
+});
+
+test('colour contrast: unreadable text is a fix, weak grey and button text a check', () => {
+  const doc = cleanDoc('swiss');
+  assert.ok(!rules(doc).some((x) => x.startsWith('contrast')));
+  doc.overrides = { bg: '#9a9a9a' };
+  const f = check(doc);
+  assert.ok(f.some((x) => x.rule === 'contrast-muted' && x.severity === 'check'));
+  doc.overrides = { bg: '#333333' };
+  assert.ok(check(doc).some((x) => x.rule === 'contrast-text' && x.severity === 'fix'));
+  doc.overrides = { accent: '#ffe14d' };
+  assert.ok(check(doc).some((x) => x.rule === 'contrast-button' && x.severity === 'fix'));
+  // no style in the catalogue ships with unreadable body or grey text
+  for (const id of Object.keys(R.PRESETS)) {
+    const bad = check(cleanDoc(id)).filter((x) => x.rule === 'contrast-text' || x.rule === 'contrast-muted');
+    assert.deepEqual(bad.map((x) => x.rule), [], id);
+  }
+});
+
+test('scroll reveals vary between sections instead of one fade-up everywhere', () => {
+  const css = R.css(cleanDoc('saas-clean'));
+  for (const k of ['mbp-fade', 'mbp-slide', 'mbp-wipe']) assert.ok(css.includes(`animation-name:${k}`), k);
+  assert.ok(css.includes(':focus-visible'));
+});

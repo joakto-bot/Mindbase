@@ -85,6 +85,7 @@ The fastest start: **Extensions: Create New Mindbase Extension…** in the comma
 | `modes[].fields[]` | `id`, `label`, `type` (`text`, `textarea`, `select`, `number`, `checkbox`), `options` for select, `default`, `placeholder` |
 | `skills[]` | folders inside the extension, each with a `SKILL.md` |
 | `templates[]` | `id`, `name`, `description`, `path` (a folder), optional `adaptPrompt` |
+| `mcpServers` | `{ "<name>": { "script": "tools/server.mjs", "autoAllow": true } }`: MCP servers (stdio, Node scripts inside the extension) started for chats in projects where the extension is on. They run with Mindbase's Node and get `--project <dir>` plus `MINDBASE_URL` (the local Mindbase server). `autoAllow` lets their tools run without a permission prompt; use it only for read-only tools. Names `memory`, `basic-memory` and `mindbase` are reserved. Example: `extensions/ui-quality` |
 
 Command ids are prefixed with the extension id: the `open` command above becomes `sitemaker.open`. Use the full id when another extension or a page runs it.
 
@@ -162,7 +163,8 @@ Every call returns a promise.
 | `mindbase.ready` | a promise of the context: `{kind, extension, view, input, project, theme}`; `kind` is `view`, `editor` or `panel` |
 | `mindbase.context` | the same context once ready |
 | `mindbase.on(event, fn)` | subscribe; returns an unsubscribe function |
-| `project.get()` | `{id, name, dir, mainGoal, ...}` or `null` |
+| `project.get()` | `{id, name, dir, mainGoal, extensions, ...}` or `null`; `extensions` are the Mindbase extensions on in the project |
+| `project.useExtension(id)` | turns another Mindbase extension on in the project, after the user confirms |
 | `fs.read(path)` / `fs.write(path, text)` | read or write a text file (paths relative to the project) |
 | `fs.list(dir)` / `fs.files()` | one folder / every file in the project |
 | `fs.mkdir(path)`, `fs.remove(path)`, `fs.rename(path, to)` | file operations |

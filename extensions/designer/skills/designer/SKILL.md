@@ -18,6 +18,7 @@ A design is a JSON file, usually `designs/<name>.design.json`. The Designer rend
   "preset": "saas-clean",
   "overrides": { "accent": "#c2410c", "bg": "", "ink": "", "radius": "", "density": "regular" },
   "exportPath": "site/landing-page.html",
+  "reviewed": { "browser": "2026-12-12" },
   "sections": [{ "id": "a1b2c3d", "type": "hero", "props": { } }],
   "comments": [{ "id": "k3m9x2p", "section": "a1b2c3d", "path": "title", "quote": "Old headline", "text": "Too generic: say where we roast", "status": "open" }]
 }
@@ -26,10 +27,11 @@ A design is a JSON file, usually `designs/<name>.design.json`. The Designer rend
 - `brand`: the one name and logo of the product, company or person, shown in the navigation, footer, browser and terminal chrome, page title and favicon. `logo` is an image path or URL; empty means a monogram of the initials in the style's accent colour. `show`: `both`, `logo` (mark only, for logos that contain the name) or `name`. Write `{brand}` in any text instead of repeating the name, so a rename updates the whole page. Leave `brand` empty in `nav` and `footer` sections so they follow the page brand. For personal pages the brand is the person's name.
 - `layout`: how the page is built, for example `classic`, `sidebar`, `bento`, `slides`, `newspaper`, `docs`, `link-in-bio`, `desktop`, `terminal`. Missing means `classic`.
 - `preset`: the style (colours, fonts, shapes, effects), for example `browser-default`, `swiss`, `editorial`, `saas-clean`, `neo-brutal`, `glass-aurora`.
-- **CATALOG.md** in this folder lists all 42 layouts and 91 styles with level, tone, use and mood. Read it before choosing. Any layout works with any style.
+- **CATALOG.md** in this folder lists all 42 layouts and 97 styles with level, tone, use and mood. Read it before choosing. Any layout works with any style.
 - `overrides` are optional; leave a value empty to use the style. `density`: `compact`, `regular`, `airy`.
 - Keep every existing `id`. New sections get a short random id (7 lowercase letters/digits).
 - Leading `banner` and `nav` sections and a trailing `footer` form the page frame (for example the sidebar in `sidebar` and `dashboard`); keep them first and last.
+- `reviewed.browser`: the date you last checked the exported page in screenshots (see **Check in a real browser**). Set it only after such a check.
 - `comments` are review notes the user pinned to elements in the Designer (see **Review comments** below). Keep the array; never delete comments or change their ids.
 
 ## Choosing layout and style
@@ -38,6 +40,9 @@ A design is a JSON file, usually `designs/<name>.design.json`. The Designer rend
 2. Style from audience and mood: match `fit` (industry) and `tags` (feeling) in CATALOG.md, prefer the layout's recommended styles when nothing else decides.
 3. Level: 1 is deliberately naive, 3 is everyday professional, 5 has glass, depth and motion. Serious businesses (legal, medical, finance) usually want 2–3.
 4. If the user wrote `auto`, choose, then say in one line which layout and style you picked and why.
+5. Styles marked **AI look** in CATALOG.md (`editorial`, `saas-clean`, `glass-aurora`, `gradient-mesh`, `cinema-dark`…) are what AI tools produce by default. Never pick one on `auto`; use it only when the user asks or the brand clearly calls for it, and say why.
+6. When the direction is open, propose three contrasting directions (light and dark, serif and sans, different levels) in one line each and let the user choose; the Designer's **Compare 3 directions** (Page panel) shows them side by side.
+7. **Reference first.** If the project has a `DESIGN.md`, follow it: pick the closest style and set `overrides` (accent, bg, ink, radius, density) to its values. If the user gives a screenshot or a site as a reference, read it and name its parts (background, text and accent colours, display and text type family, corner radius, density, motion), then map them to the nearest style plus overrides and say which. Adjectives alone ("modern", "clean") are not a direction.
 
 ## Section types and props
 
@@ -82,6 +87,14 @@ Images: a project-relative path (e.g. `assets/hero.jpg`) or an https URL. Empty 
 5. The layout's starter sections and their text (the "Northwind" studio) are samples. Replace every sample text and the sample brand; never ship them.
 6. Keep the JSON valid (double quotes, no trailing commas, no comments).
 
+## Direction file (DESIGN.md)
+
+The Designer exports the page's style as `DESIGN.md` (Page panel → Export DESIGN.md): colours with their contrast, type scale, spacing, radii, shadow, motion and do/don't rules. When you build any other UI in the project (app screens, other pages, components), read `DESIGN.md` first and use only its tokens. If the user asks for a design direction for code outside the Designer and there is no DESIGN.md yet, suggest designing one page in the Designer and exporting it.
+
+## Check in a real browser
+
+`export.mjs` in this folder exports a design to standalone HTML without the Designer window, exactly like its Export HTML button: run `node <this folder>/export.mjs designs/name.design.json` from the project folder (it writes the design's `exportPath`, or `site/<name>.html`, and prints the Design check counts). With the UI Quality extension on, call `ui_screenshot` on that HTML file at widths 390, 768 and 1280, look at the images and the audit, fix the single worst problem in the design file, export and look again (at most 3 rounds), then set `"reviewed": { "browser": "<today>" }`. The Designer side bar ("Make it ideal") sends these requests for the user: real content, a look of its own, the Design check, the browser check, DESIGN.md and the export.
+
 ## Avoid the AI look
 
 Models drift to the statistical middle of the web, and readers now recognise it. The Designer's **Design check** (in the Comments panel) flags most of these automatically; check your page against the list before you finish.
@@ -100,9 +113,14 @@ Models drift to the statistical middle of the web, and readers now recognise it.
 - An empty hero image placeholder: use a real image path, or the `poster` / `minimal` hero.
 
 **Style**
-- First wave: purple or indigo gradients, Inter for everything, glass and glow without a reason.
+- First wave: purple or indigo gradients, Inter for everything, glass and glow without a reason, gradient or chrome headline text.
+- Component-library signatures: spotlight bento tiles, bento grid plus a logo marquee, big rounded cards with the same soft shadow in every section ("SaaS card kit"), the same fade-up on every section.
+- More than one or two expressive effects at once (animated background + glass + headline effect + rich motion): keep the one that fits the brand.
 - Second wave (what models produce when told "don't look like AI"): cream paper + high-contrast serif + terracotta/orange accent ("warm editorial"), near-black + one acid green or vermilion accent ("dark signal"), newspaper layouts for content that isn't news.
 - These styles are fine when they suit the brand: choose them on purpose and say why, never as the default.
+
+**Accessibility** (the Design check reports these too)
+- Text at least 4.5:1 contrast on its background, including grey leads and captions and the text on buttons. When you set `overrides.accent` or `overrides.bg`, check that the style's text and button colours still read on it.
 
 ## Review comments
 

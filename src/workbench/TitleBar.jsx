@@ -18,6 +18,7 @@ export default function TitleBar() {
   const MENUS = {
     File: [
       item('New File...', 'workbench.action.files.newFile', { disabled: noProject }),
+      ...(window.mbDesktop ? [item('New Window', 'window.new')] : []),
       item('New Project...', 'project.new'),
       item('Open Project...', 'project.open'),
       item('Clone Git Repository...', 'project.clone'),
@@ -32,7 +33,7 @@ export default function TitleBar() {
       item('Close Editor', 'workbench.action.closeActiveEditor'),
       item('Close Project', 'project.close', { disabled: noProject }),
       '-',
-      item('Exit', 'workbench.action.quit'),
+      item('Exit Mindbase', 'workbench.action.quit'),
     ],
     Edit: [
       { label: 'Undo', kb: 'Ctrl+Z', run: exec('undo') },
@@ -82,7 +83,7 @@ export default function TitleBar() {
       item('Plan a Task...', 'claude.plan'),
       item('Start a Loop Toward a Goal...', 'claude.loop', { disabled: noProject }),
       item('Deep Research...', 'claude.research'),
-      item('Multi: Split a Task into Parallel Agents...', 'claude.multi', { disabled: noProject }),
+      item('Multi: Lead Agent with Sub-agents...', 'claude.multi', { disabled: noProject }),
       '-',
       item('AI Accounts and Models', 'claude.models'),
       item('AI Plugins and Skills', 'claude.aiPlugins'),

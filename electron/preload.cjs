@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('mbDesktop', {
   isDesktop: true,
+  newWindow: (projectId) => ipcRenderer.invoke('mb:new-window', projectId),
   setTitleBar: (color, symbolColor) => ipcRenderer.invoke('mb:titlebar', { color, symbolColor }),
   pickFolder: () => ipcRenderer.invoke('mb:pick-folder'),
   reload: () => ipcRenderer.invoke('mb:reload'),

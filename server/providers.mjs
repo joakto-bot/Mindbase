@@ -11,7 +11,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DATA_DIR, readJson, writeJson } from './util.mjs';
 import { httpError } from './projects.mjs';
-import { ACCOUNTS, isEngineKind, logout as accountLogout, login as accountLogin, switchAccount as accountSwitch, accountStatus, accountEnv, prepareAccountDir, supportsMultiple } from './accounts.mjs';
+import { runCli, ACCOUNTS, isEngineKind, logout as accountLogout, login as accountLogin, switchAccount as accountSwitch, accountStatus, accountEnv, prepareAccountDir, supportsMultiple } from './accounts.mjs';
 import { askOnce } from './engines.mjs';
 import { BRIDGE_TOKEN } from './openai-bridge.mjs';
 
@@ -153,7 +153,28 @@ export async function saveProvider(input) {
   if (hasOwnUrl(p.kind) && !/^https?:\/\//.test(p.baseUrl)) throw httpError(400, 'Enter a URL starting with http:// or https://');
   store([...list.filter((x) => x.id !== id), p]);
   if (input.key) await setSecret(id, String(input.key).trim());
+  await autoModels(id);
   return listProviders().find((x) => x.id === id);
+}
+
+// A provider saved without any model (the list had not loaded, or nobody picked one) gets the newest model of its
+// list in every role, so the chat does not stop at "Choose a model". Returns the filled table, or null.
+async function autoModels(id) {
+  const p = load().find((x) => x.id === id);
+  if (!p || p.kind === 'anthropic' || p.kind === 'subscription' || isEngineKind(p.kind)) return null;
+  if (p.models?.opus || p.models?.sonnet || p.models?.haiku) return null;
+  let first = '';
+  try {
+    first = (await modelsOf(p, () => getSecret(p.id)))[0]?.id || '';
+  } catch {
+    // no list (wrong key, offline): leave it empty
+  }
+  if (!first) return null;
+  const list = load();
+  const q = list.find((x) => x.id === id);
+  q.models = { opus: first, sonnet: first, haiku: first };
+  store(list);
+  return q.models;
 }
 
 // Removes the provider from Mindbase. `signOut` also signs the app out of its account (subscription accounts).
@@ -243,7 +264,7 @@ export async function processEnv(providerId, requestedModel) {
     env.ANTHROPIC_AUTH_TOKEN = key || (p.kind === 'ollama' ? 'ollama' : 'none');
     env.ANTHROPIC_API_KEY = ''; // empty, not unset: prevents a fallback to the logged-in Anthropic account
   }
-  const map = p.models || {};
+  const map = (await autoModels(p.id)) || p.models || {};
   const fallback = map.sonnet || map.opus || map.haiku || '';
   if (map.opus || fallback) env.ANTHROPIC_DEFAULT_OPUS_MODEL = map.opus || fallback;
   if (map.sonnet || fallback) env.ANTHROPIC_DEFAULT_SONNET_MODEL = map.sonnet || fallback;
@@ -256,9 +277,22 @@ export async function processEnv(providerId, requestedModel) {
 
 // ---------- model lists ----------
 
-// Model names each app accepted at the time of writing (checked 2026-12-11 against the apps' docs; these CLIs have
-// no model list API). "default" leaves the choice to the app (always works); newer names can be added per account
-// in Settings → Models and Providers.
+// Static fallback for CLIs without a usable catalog.
+export async function codexCatalog(configDir, run = runCli) {
+  try {
+    const { code, out } = await run('codex', ['debug', 'models'], { env: accountEnv('codex', configDir), timeout: 12000 });
+    if (code !== 0) return [];
+    const models = new Map();
+    for (const m of JSON.parse(out).models) {
+      if (m?.visibility === 'list' && typeof m.slug === 'string' && m.slug && m.slug !== 'default')
+        models.set(m.slug, m.display_name || m.slug);
+    }
+    return [...models];
+  } catch {
+    return [];
+  }
+}
+
 const ENGINE_MODELS = {
   codex: [['gpt-6-sol', 'GPT-6 Sol'], ['gpt-6-luna', 'GPT-6 Luna']],
   gemini: [['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)'], ['gemini-3-flash-preview', 'Gemini 3 Flash (preview)'], ['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash']],
@@ -307,8 +341,9 @@ export async function previewModels({ id, kind, baseUrl, key } = {}) {
 
 async function modelsOf(p, keyOf) {
   if (isEngineKind(p.kind)) {
-    const known = ENGINE_MODELS[p.kind] || [];
-    const extra = (p.extraModels || []).filter((x) => !known.some(([id]) => id === x)).map((x) => [x, x]);
+    const catalog = p.kind === 'codex' ? await codexCatalog(p.configDir) : [];
+    const known = catalog.length ? catalog : ENGINE_MODELS[p.kind] || [];
+    const extra = (p.extraModels || []).filter((x) => x !== 'default' && !known.some(([id]) => id === x)).map((x) => [x, x]);
     return [['default', `Default (${ACCOUNTS[p.kind].app} decides)`], ...extra, ...known].map(([id, name]) => ({ id, name, free: false }));
   }
   if (p.kind === 'subscription' || p.kind === 'anthropic') {

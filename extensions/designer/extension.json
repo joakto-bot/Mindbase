@@ -1,9 +1,9 @@
 {
   "id": "designer",
   "name": "Designer",
-  "version": "1.4.0",
+  "version": "1.7.0",
   "bundled": true,
-  "description": "Design web pages visually: 42 layouts and 91 styles from bare HTML to glass and motion, a fast search that understands English and Polish, a section library, in-place editing, device previews, standalone HTML export, comments pinned to any element that Claude resolves in one go, a design check that flags what makes pages look AI-made, and Claude as copywriter and art director.",
+  "description": "Design web pages visually: 42 layouts and 97 styles from bare HTML to glass and motion (styles AI tools default to are marked), a fast search that understands English and Polish, a section library, in-place editing, device previews, standalone HTML export, comments pinned to any element that Claude resolves in one go, a design check that flags what makes pages look AI-made and low-contrast text, three contrasting directions side by side, DESIGN.md export so every later build follows the same direction, a Make it ideal checklist in the side bar that takes a draft to a finished page (real content, own look, design check, browser screenshots, DESIGN.md, export), and the AI as copywriter and art director.",
   "author": "Mindbase",
   "icon": "symbol-color",
   "contributes": {
@@ -99,7 +99,32 @@
             "local",
             "course",
             "compare",
-            "campaign"
+            "campaign",
+            "product-3d",
+            "card-3d",
+            "cube-story",
+            "globe-3d",
+            "layers-3d",
+            "depth-scroll",
+            "zoom-scroll",
+            "coverflow",
+            "desktop-gui",
+            "mail-app",
+            "chat-app",
+            "kanban-app",
+            "music-app",
+            "mobile-app",
+            "mobile-onboarding",
+            "mobile-chat",
+            "tablet-app",
+            "settings-gui",
+            "game-menu",
+            "game-hud",
+            "tv-app",
+            "login-screen",
+            "analytics",
+            "retro-os-app",
+            "tui-app"
           ],
           "default": "auto"
         },
@@ -125,6 +150,7 @@
             "japandi",
             "notebook",
             "academic",
+            "tufte",
             "flat",
             "pastel",
             "civic",
@@ -132,6 +158,7 @@
             "brutalist",
             "receipt",
             "editorial",
+            "cold-editorial",
             "studio",
             "terminal",
             "midnight",
@@ -167,12 +194,16 @@
             "bauhaus",
             "y2k",
             "retro-os",
+            "mac-classic",
+            "luna-xp",
+            "dos-tui",
             "geocities",
             "vaporwave",
             "synthwave",
             "cyberpunk",
             "pixel",
             "risograph",
+            "dither",
             "scrapbook",
             "sketch",
             "comic",
@@ -204,7 +235,7 @@
           "default": "auto"
         }
       ],
-      "prompt": "Design {{page}}. Layout: {{layout}}. Style: {{style}}. {{text}}\nUse the designer skill: when layout or style is auto, pick the best match from CATALOG.md for this page and say why in one line. Write designs/<short-name>.design.json in its format; set brand.name to the product, company or person the page is for (use {brand} in text instead of repeating the name), with specific, credible copy for the project {{project.name}} (main goal: {{project.mainGoal}}). Before you finish, replace every sample text and go through the skill's “Avoid the AI look” list. Then tell me the path so I can open it in the Designer."
+      "prompt": "Design {{page}}. Layout: {{layout}}. Style: {{style}}. {{text}}\nUse the designer skill: if the project has DESIGN.md, follow it. When layout or style is auto, pick the best match from CATALOG.md for this page (never a style marked AI look) and say why in one line. Write designs/<short-name>.design.json in its format; set brand.name to the product, company or person the page is for (use {brand} in text instead of repeating the name), with specific, credible copy for the project {{project.name}} (main goal: {{project.mainGoal}}). Before you finish, replace every sample text and go through the skill's “Avoid the AI look” list. Then tell me the path so I can open it in the Designer."
     }
   ],
   "skills": [

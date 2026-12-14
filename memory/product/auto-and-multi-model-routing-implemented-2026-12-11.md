@@ -4,14 +4,16 @@ title: Auto and Multi model routing implemented (2026-12-11)
 type: decision
 space: product
 tags: [model-routing, chat, auto, multi, orchestrator]
-status: active
+status: outdated
 importance: 4
 source: claude
 session: e6d4a366-a818-4fe5-bbab-4fb762c0e66e
 created: "2026-12-11T20:33:18.814Z"
-updated: "2026-12-11T20:33:23.205Z"
+updated: "2026-12-12T23:25:32.869Z"
 valid_from: 2026-12-11
+valid_to: 2026-12-12
 supersedes: [Auto and Multi model routing design (2026-12-11)]
+superseded_by: Multi is a lead agent with sub-agents (2026-12-13)
 ---
 Built 2026-12-11 from docs/superpowers/specs/2026-12-11-auto-multi-models-design.md, branch feat/auto-multi-models. Part of [[Smart context]].
 

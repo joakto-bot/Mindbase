@@ -230,6 +230,10 @@
   background: var(--focus);
   transition: background 0.1s 0.15s;
 }
+body.sash-dragging webview,
+body.sash-dragging iframe {
+  pointer-events: none;
+}
 .sash.h {
   width: auto;
   height: 4px;

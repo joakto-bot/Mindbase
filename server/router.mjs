@@ -2,7 +2,7 @@
 // for it (Auto) or splits it into parallel parts with a model each (Multi). The helpers here are pure; only
 // askOrchestrator talks to a model. Picks are always checked against the project's own model list.
 import { DATA_DIR, runClaude, parseJsonAnswer } from './util.mjs';
-import { trackJson } from './usage.mjs';
+import { trackJson, recordUsage } from './usage.mjs';
 
 export const MAX_PARTS = 8;
 const ALIASES = ['opus', 'fable', 'sonnet', 'haiku'];
@@ -164,14 +164,16 @@ export function cliErrorText(raw) {
 }
 
 // Asks the orchestrator entry { provider, model } and returns the parsed JSON answer.
-export async function askOrchestrator(prompt, { projectId = null, entry } = {}) {
+export async function askOrchestrator(prompt, { projectId = null, entry, source = 'router' } = {}) {
   if (!entry?.model) throw new Error('no orchestrator model is available');
   const { processEnv, getProvider } = await import('./providers.mjs');
   const { isEngineKind, accountEnv } = await import('./accounts.mjs');
   const p = getProvider(entry.provider);
+  if (entry.provider && p.id !== entry.provider) throw new Error('The selected account is disconnected');
   if (isEngineKind(p.kind)) {
     const { askOnce } = await import('./engines.mjs');
     const r = await askOnce(p.kind, { model: entry.model, cwd: DATA_DIR, prompt, env: accountEnv(p.kind, p.configDir), maxChars: 20000 });
+    if (r.usage) recordUsage({ projectId, source, provider: p.kind, models: { [r.model || entry.model]: { ...r.usage, cacheWrite: 0, cost: 0 } } });
     if (!r.ok) throw new Error(clip(r.text, 200) || 'the orchestrator did not answer');
     return parseJsonAnswer(r.text);
   }
@@ -183,7 +185,7 @@ export async function askOrchestrator(prompt, { projectId = null, entry } = {}) 
   } catch (e) {
     throw new Error(cliErrorText(e.message));
   }
-  trackJson(out, { source: 'router', projectId, provider: p.id });
+  trackJson(out, { source, projectId, provider: p.id });
   try {
     if (JSON.parse(out).is_error) throw new Error(cliErrorText(out));
   } catch (e) {

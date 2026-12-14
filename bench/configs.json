@@ -1,0 +1,37 @@
+{
+  "baseline-chat": {
+    "mode": "chat",
+    "options": {
+      "route": "manual",
+      "provider": "codex",
+      "model": "gpt-6-sol",
+      "permissionMode": "acceptEdits",
+      "autoPick": false
+    }
+  },
+  "baseline-loop": {
+    "mode": "loop",
+    "options": {
+      "route": "manual",
+      "provider": "codex",
+      "model": "gpt-6-sol",
+      "permissionMode": "acceptEdits",
+      "autoPick": false
+    },
+    "modeOptions": {
+      "goal": "Build the project described in this message so that everything in it works.",
+      "doneWhen": "every requirement in the task works and the project's own tests pass",
+      "max": 10
+    }
+  },
+  "baseline-luna": {
+    "mode": "chat",
+    "options": {
+      "route": "manual",
+      "provider": "codex",
+      "model": "gpt-6-luna",
+      "permissionMode": "acceptEdits",
+      "autoPick": false
+    }
+  }
+}

@@ -6,6 +6,7 @@
 // Mindbase from win-unpacked closed, the folder swapped, and the app started again.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -110,12 +111,42 @@ function swap() {
   rmSync(STAGING, { recursive: true, force: true });
 }
 
-function build() {
+// Number of chats/agents currently working in the running Mindbase (0 when the app is not running).
+async function chatsRunning() {
+  let port = 4317;
+  try { port = JSON.parse(readFileSync(join(homedir(), '.mindbase', 'server.json'), 'utf8')).port || port; } catch {}
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/state`, { signal: AbortSignal.timeout(4000) });
+    return Number((await r.json()).running) || 0;
+  } catch { return 0; }
+}
+
+// Restarting the app kills every running chat, so wait until no agent is working (two quiet checks in a row).
+// While waiting, the lock is held, so the Stop hooks of other chats do not start another build.
+async function waitForIdle(why) {
+  if (args.has('--now')) return;
+  const deadline = Date.now() + 6 * 3600e3;
+  let quiet = 0, announced = false;
+  while (quiet < 2) {
+    const n = await chatsRunning();
+    if (n === 0) quiet++;
+    else {
+      quiet = 0;
+      if (!announced) { log(`${n} chat(s) still working, waiting before ${why}`); announced = true; }
+    }
+    if (Date.now() > deadline) throw new Error('chats kept running for 6 h, giving up');
+    if (quiet < 2) await new Promise((r) => setTimeout(r, quiet ? 3000 : 10000));
+  }
+}
+
+async function build() {
+  await waitForIdle('building');
   const started = Date.now();
   rmSync(STAGING, { recursive: true, force: true });
   run('npm', ['run', 'build']);
   run('npm', ['run', 'vscodium']);
   run('npx', ['electron-builder', '--win', '--dir', '-c.directories.output=release/.staging']);
+  await waitForIdle('restarting Mindbase');
   const pids = runningPids();
   if (pids.length) closeApp(pids);
   swap();
@@ -147,7 +178,7 @@ if (!takeLock()) {
   process.exit(0);
 }
 try {
-  build();
+  await build();
 } catch (e) {
   log(`build failed: ${e.message}`);
   process.exitCode = 1;

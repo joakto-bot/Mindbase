@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool library</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>Tool library</h1>
+    <p id="summary" aria-live="polite"></p>
+  </header>
+  <main>
+    <section aria-labelledby="add-h">
+      <h2 id="add-h">Add a tool</h2>
+      <form id="add">
+        <label>Name <input name="name" required></label>
+        <label>Category <input name="category"></label>
+        <label>Notes <input name="notes"></label>
+        <button type="submit">Add</button>
+      </form>
+    </section>
+    <section aria-labelledby="list-h">
+      <h2 id="list-h">Tools</h2>
+      <p id="error" role="alert" hidden></p>
+      <ul id="tools"></ul>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

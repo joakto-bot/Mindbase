@@ -3,127 +3,251 @@
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="/ext-api/webview.css" />
-<link rel="stylesheet" href="picker.css" />
 <script src="/ext-api/mindbase.js"></script>
 <script src="catalog-styles.js"></script>
 <script src="catalog-layouts.js"></script>
 <script src="render.js"></script>
-<script src="picker.js"></script>
+<script src="review.js"></script>
+<script src="direction.js"></script>
 <title>Designer</title>
 <style>
   body { user-select: none; }
   .sec { padding: 6px 12px 2px; font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--wb-muted); display: flex; align-items: center; gap: 6px; }
+  .sec .n { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; }
   .row { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 12px 0 20px; cursor: pointer; color: var(--wb-fg); }
   .row:hover { background: var(--wb-hover); }
-  .row .p { color: var(--wb-faint); font-size: 11px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+  .row[aria-current='true'] { background: var(--wb-select); }
+  .row .p { color: var(--wb-faint); font-size: 11px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
   .row span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .q { font-size: 11px; flex: none; }
   .tip { padding: 4px 12px 10px 20px; font-size: 12px; color: var(--wb-muted); line-height: 1.45; }
   .act { padding: 8px 12px 6px; display: grid; gap: 6px; }
   .box { padding: 4px 12px 8px; display: grid; gap: 6px; }
-  .pair { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); gap: 6px; align-items: center; padding: 5px; border: 1px solid var(--wb-border); border-radius: 5px; background: transparent; color: var(--wb-fg); cursor: pointer; text-align: left; font: 12px var(--font); }
-  .pair:hover { background: var(--wb-hover); border-color: var(--wb-input-border); }
-  .pair .pk-wire, .pair .pk-sw { width: 44px; height: 30px; padding: 1px; }
-  .pair .sp-h { font-size: 13px; left: 3px; top: 1px; }
-  .pair .sp-c { width: 16px; height: 11px; right: 3px; top: 3px; padding: 0 2px; gap: 2px; }
-  .pair .sp-b { height: 9px; padding: 0 4px; font-size: 6px; left: 3px; bottom: 3px; }
-  .pair small { display: block; color: var(--wb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pair b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .seg { display: flex; margin: 4px 12px 8px; border: 1px solid var(--wb-input-border); border-radius: 4px; overflow: hidden; }
-  .seg button { flex: 1; height: 26px; border: 0; background: transparent; color: var(--wb-fg); font: 12px var(--font); cursor: pointer; }
-  .seg button[aria-pressed='true'] { background: var(--focus); color: #fff; }
-  #picker { padding: 0 12px 12px; }
-  .pk-q.big { height: 30px; width: 100%; }
+
+  /* "make it ideal" checklist */
+  #ideal { padding: 2px 12px 8px; display: grid; gap: 6px; }
+  #ideal select { width: 100%; }
+  .bar { height: 4px; border-radius: 2px; background: var(--wb-border); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #2ea043; }
+  .steps { display: grid; gap: 2px; }
+  .step { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: start; padding: 4px 2px; border-radius: 4px; }
+  .step:hover { background: var(--wb-hover); }
+  .step .ic { width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; display: grid; place-items: center; font: 700 9px/1 var(--font); color: #fff; }
+  .step[data-s='done'] .ic { background: #2ea043; }
+  .step[data-s='warn'] .ic { background: #bf8700; }
+  .step[data-s='todo'] .ic { background: transparent; border: 1.5px solid var(--wb-muted); width: 11px; height: 11px; }
+  .step[data-s='off'] .ic { background: transparent; border: 1.5px dashed var(--wb-faint); width: 11px; height: 11px; }
+  .step b { display: block; font-weight: 600; font-size: 12px; }
+  .step small { display: block; color: var(--wb-muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+  .step .go { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 120px; }
+  .step .go button { height: 22px; padding: 0 7px; font-size: 11px; }
 </style>
 </head>
 <body class="mb-side">
-<div class="act"><button class="mb-btn primary mb-block" id="new">New Design</button></div>
+<div class="act"><button class="mb-btn primary block" id="new">Start design</button></div>
 
-<div class="sec">Find a look in seconds</div>
-<div class="box">
-  <input id="ask" class="pk-q big" type="search" placeholder="What are you making? e.g. “kawiarnia”, “dark AI startup”" aria-label="Describe your page">
-  <div id="pairs"></div>
-  <div class="tip" id="pairs-tip" style="padding:0">Describe the page in English or Polish to get ready layout + style pairs. Click one to start a design with it.</div>
+<div id="ideal-wrap" hidden>
+  <div class="sec">Make it ideal <span class="n" id="score"></span></div>
+  <div id="ideal"></div>
 </div>
-
-<div class="seg" role="group" aria-label="Browse"><button id="t-style" aria-pressed="true"></button><button id="t-layout" aria-pressed="false"></button></div>
-<div id="picker"></div>
 
 <div class="sec" style="margin-top:6px">Designs in this project</div>
 <div id="list"><div class="tip">Loading…</div></div>
 <div class="sec" style="margin-top:10px">How it works</div>
-<div class="tip">A design is a <b>.design.json</b> file made of sections. A <b>layout</b> decides how the page is built (sidebar, bento, slides, windows, newspaper…), a <b>style</b> how it looks (from bare browser defaults to glass and motion). Click any card to start a design with it; in an open design use <b>Page → Browse</b> to restyle it with live preview. <b>Ask Claude</b> rewrites copy or structure. Turn the Designer on in a project to get the <b>Design</b> chat mode.</div>
+<div class="tip">A design is a <b>.design.json</b> file made of sections. A <b>layout</b> decides how the page is built (sidebar, bento, slides, windows, newspaper…), a <b>style</b> how it looks. Styles marked <b>AI look</b> are the looks AI tools default to; pick them only on purpose.<br><br><b>Make it ideal</b> takes a draft to a page that does not look AI-made: real content, a look of its own, a clean Design check, screenshots in a real browser (needs UI Quality), DESIGN.md for the rest of the project and the exported HTML. Each step can go to the AI, or do all steps at once.</div>
 <script>
   const R = window.DesignerRender;
-  const P = window.DesignerPicker;
+  const D = window.DesignerDirection;
+  const Q = window.DesignerReview;
   const esc = R.esc;
-  const start = (input) => mindbase.editor.openEditor('canvas', input, 'New design');
-  document.getElementById('new').onclick = () => mindbase.commands.execute('designer.new');
+  const $ = (s) => document.querySelector(s);
+  const baseName = (f) => f.split('/').pop().replace(/\.design\.json$/i, '');
+  // layouts, styles and the describe search live on the editor's start screen, not here
+  $('#new').onclick = () => mindbase.commands.execute('designer.new');
 
-  // browse styles or layouts
-  let kind = 'style';
-  const tS = document.getElementById('t-style');
-  const tL = document.getElementById('t-layout');
-  tS.textContent = `Styles (${Object.keys(R.PRESETS).length})`;
-  tL.textContent = `Layouts (${Object.keys(R.LAYOUTS).length})`;
-  function showPicker() {
-    tS.setAttribute('aria-pressed', String(kind === 'style'));
-    tL.setAttribute('aria-pressed', String(kind === 'layout'));
-    P.mount(document.getElementById('picker'), {
-      kind,
-      compact: true,
-      scrollToValue: false,
-      query: document.getElementById('ask').value,
-      onPick: (id) => start(kind === 'style' ? { preset: id, query: document.getElementById('ask').value } : { layout: id, query: document.getElementById('ask').value }),
-    });
+  // ---------- designs in the project and the "make it ideal" checklist ----------
+  const S = { project: null, files: [], all: new Set(), docs: {}, sel: null, designMd: null };
+  const readDoc = async (f) => {
+    try {
+      const d = JSON.parse(await mindbase.fs.read(f));
+      d.sections = Array.isArray(d.sections) ? d.sections : [];
+      for (const s of d.sections) s.props = s.props || {};
+      d.overrides = d.overrides || {};
+      return d;
+    } catch {
+      return null; // not valid JSON (yet): the editor shows the error when opened
+    }
+  };
+  const readText = async (f) => {
+    try {
+      return await mindbase.fs.read(f);
+    } catch {
+      return null; // no such file
+    }
+  };
+  const uiQuality = () => (S.project?.extensions || []).includes('ui-quality');
+  function ctxOf(f) {
+    const doc = S.docs[f];
+    return { doc, designPath: f, findings: Q.check(doc), designMd: S.designMd, exported: S.all.has(D.exportPathOf(doc, f)), uiQuality: uiQuality() };
   }
-  tS.onclick = () => ((kind = 'style'), showPicker());
-  tL.onclick = () => ((kind = 'layout'), showPicker());
 
-  // describe -> best pairs
-  let t;
-  document.getElementById('ask').addEventListener('input', (e) => {
-    clearTimeout(t);
-    t = setTimeout(() => {
-      const q = e.target.value.trim();
-      const pairs = P.recommend(q, 3);
-      document.getElementById('pairs-tip').hidden = !!pairs.length;
-      document.getElementById('pairs').innerHTML = pairs.length
-        ? `<div class="tip" style="padding:2px 0">Best matches</div><div style="display:grid;gap:4px">${pairs.map((p, i) => `<button class="pair" data-i="${i}" title="${esc(R.LAYOUTS[p.layout].note)}"><span class="pk-wire">${P.wire(p.layout)}</span><span class="pk-sw">${P.specimen(p.preset)}</span><span><b>${esc(R.LAYOUTS[p.layout].label)}</b><small>${esc(R.PRESETS[p.preset].label)} style</small></span></button>`).join('')}</div>`
-        : '';
-      document.querySelectorAll('.pair').forEach((b) => {
-        const p = pairs[Number(b.dataset.i)];
-        P.loadFonts(R.PRESETS[p.preset].fonts.google);
-        b.onclick = () => start({ layout: p.layout, preset: p.preset, query: q });
-      });
-      showPicker();
-    }, 200);
-  });
-  showPicker();
-
-  // designs in the project
   async function refresh() {
-    const list = document.getElementById('list');
-    const p = await mindbase.project.get();
-    if (!p) {
+    const list = $('#list');
+    S.project = await mindbase.project.get();
+    if (!S.project) {
+      $('#ideal-wrap').hidden = true;
       list.innerHTML = '<div class="tip">Open a project to see its designs.</div>';
       return;
     }
-    let files = [];
+    let all = [];
     try {
       const r = await mindbase.fs.files();
-      files = (r.files || r || []).filter((f) => /\.design\.json$/i.test(f)).sort();
+      all = r.files || r || [];
     } catch (e) {
       list.innerHTML = `<div class="tip">${esc(e.message)}</div>`;
       return;
     }
-    list.innerHTML = files.length
-      ? files.map((f) => `<div class="row" data-f="${esc(f)}" title="${esc(f)}"><span>${esc(f.split('/').pop().replace(/\.design\.json$/i, ''))}</span><span class="p">${esc(f.split('/').slice(0, -1).join('/'))}</span></div>`).join('')
-      : '<div class="tip">No designs yet. Create one with New Design or click a style above.</div>';
-    list.querySelectorAll('[data-f]').forEach((el) => (el.onclick = () => mindbase.editor.open(el.dataset.f)));
+    S.all = new Set(all);
+    S.files = all.filter((f) => /\.design\.json$/i.test(f)).sort();
+    S.docs = {};
+    await Promise.all(S.files.slice(0, 40).map(async (f) => (S.docs[f] = await readDoc(f))));
+    S.designMd = await readText('DESIGN.md');
+    const saved = await mindbase.state.get();
+    if (!S.sel || !S.docs[S.sel]) S.sel = saved && S.docs[saved] ? saved : S.files.find((f) => S.docs[f]) || null;
+
+    list.innerHTML = S.files.length
+      ? S.files
+          .map((f) => {
+            const d = S.docs[f];
+            let q = '';
+            if (d) {
+              const st = D.steps(d, ctxOf(f));
+              const done = st.filter((x) => x.state === 'done').length;
+              q = `<span class="q" title="Make it ideal: ${done} of ${st.length} steps done" style="color:${done === st.length ? '#2ea043' : 'var(--wb-faint)'}">${done === st.length ? '✓' : `${done}/${st.length}`}</span>`;
+            } else if (f in S.docs) q = '<span class="q" title="Not valid JSON" style="color:#cf222e">!</span>';
+            return `<div class="row" data-f="${esc(f)}" title="${esc(f)}" aria-current="${f === S.sel}"><span>${esc(d?.name || baseName(f))}</span><span class="p">${esc(f.split('/').slice(0, -1).join('/'))}</span>${q}</div>`;
+          })
+          .join('')
+      : '<div class="tip">No designs yet. Click Start design to pick a layout and style.</div>';
+    list.querySelectorAll('[data-f]').forEach((el) => {
+      el.onclick = () => {
+        select(el.dataset.f);
+        mindbase.editor.open(el.dataset.f);
+      };
+    });
+    renderIdeal();
   }
+
+  function select(f) {
+    if (!S.docs[f]) return;
+    S.sel = f;
+    mindbase.state.set(f);
+    document.querySelectorAll('#list [data-f]').forEach((el) => el.setAttribute('aria-current', String(el.dataset.f === f)));
+    renderIdeal();
+  }
+
+  const ACTIONS = {
+    content: () => [['Write with AI', 'ai-content']],
+    direction: (s) => [['Compare 3', 'dirs'], ...(s.state !== 'done' ? [['Ask AI', 'ai-direction']] : [])],
+    check: (s) => [['Show', 'show'], ...(s.state !== 'done' ? [['Fix with AI', 'ai-check']] : [])],
+    browser: (s) => (s.state === 'off' ? [['Turn on', 'uiq']] : [[s.state === 'done' ? 'Again' : 'Check with AI', 'ai-browser']]),
+    designmd: (s) => (s.state === 'done' && s.detail !== 'exported from this design' ? [['Open', 'open-md']] : [[s.state === 'done' ? 'Update' : 'Write', 'write-md'], ...(S.designMd != null ? [['Open', 'open-md']] : [])]),
+    export: (s) => [[s.state === 'done' ? 'Update' : 'Export', 'export']],
+  };
+
+  function renderIdeal() {
+    const wrap = $('#ideal-wrap');
+    const f = S.sel;
+    if (!S.project) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    if (!f || !S.docs[f]) {
+      // no design yet: show the road and what the project can set up already
+      const uq = uiQuality();
+      const md = S.designMd != null;
+      const rows = [
+        ['Start a design', 'todo', 'Start design above: pick a layout and style', [['New', 'new']]],
+        ['Screenshots in a real browser', uq ? 'done' : 'off', uq ? 'UI Quality is on' : 'needs the UI Quality extension', uq ? [] : [['Turn on', 'uiq']]],
+        ['Direction file (DESIGN.md)', md ? 'done' : 'todo', md ? 'the project has a DESIGN.md' : 'written from your first design', md ? [['Open', 'open-md']] : []],
+      ];
+      $('#score').textContent = '';
+      $('#ideal').innerHTML = `<div class="steps">${rows
+        .map(
+          ([label, s, detail, acts]) => `<div class="step" data-s="${s}"><span class="ic">${s === 'done' ? '✓' : ''}</span><span><b>${esc(label)}</b><small>${esc(detail)}</small></span><span class="go">${acts.map(([l, a]) => `<button class="mb-btn" data-act="${a}">${l}</button>`).join('')}</span></div>`,
+        )
+        .join('')}</div>
+        <div class="tip" style="padding:0">Once a design exists, this checklist takes it to a finished page: real content, a look of its own, a clean Design check, browser screenshots, DESIGN.md and the export, each step one click or all at once with the AI.</div>`;
+      $('#ideal').querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => run(b.dataset.act).catch((e) => mindbase.ui.notify(e.message, 'error'))));
+      return;
+    }
+    const st = D.steps(S.docs[f], ctxOf(f));
+    const done = st.filter((x) => x.state === 'done').length;
+    $('#score').textContent = `${done} of ${st.length}`;
+    const ok = S.files.filter((x) => S.docs[x]);
+    $('#ideal').innerHTML = `
+      ${ok.length > 1 ? `<select class="mb-select" id="pick" aria-label="Design">${ok.map((x) => `<option value="${esc(x)}"${x === f ? ' selected' : ''}>${esc(S.docs[x].name || baseName(x))}</option>`).join('')}</select>` : `<div class="mb-small"><b>${esc(S.docs[f].name || baseName(f))}</b> <span class="mb-muted">${esc(f)}</span></div>`}
+      <div class="bar" aria-hidden="true"><i style="width:${Math.round((done / st.length) * 100)}%"></i></div>
+      <div class="steps">${st
+        .map(
+          (s) => `<div class="step" data-s="${s.state}"><span class="ic" title="${s.state === 'done' ? 'Done' : s.state === 'warn' ? 'Needs a look' : s.state === 'off' ? 'Not available' : 'To do'}">${s.state === 'done' ? '✓' : s.state === 'warn' ? '!' : ''}</span>
+            <span><b>${esc(s.label)}</b><small>${esc(s.detail)}</small></span>
+            <span class="go">${ACTIONS[s.id](s)
+              .map(([label, act]) => `<button class="mb-btn${act.startsWith('ai-') && s.state !== 'done' ? ' claude' : ''}" data-act="${act}">${label}</button>`)
+              .join('')}</span></div>`,
+        )
+        .join('')}</div>
+      <button class="mb-btn claude block" id="all"${done === st.length ? ' title="Every step is done; the AI checks it again"' : ''}>${done === st.length ? 'Check everything again with AI' : 'Do all steps with AI'}</button>
+      <div class="tip" style="padding:0">The AI edits the design file; the checklist updates when it saves.</div>`;
+    $('#pick')?.addEventListener('change', (e) => select(e.target.value));
+    $('#ideal').querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => run(b.dataset.act).catch((e) => mindbase.ui.notify(e.message, 'error'))));
+    $('#all').onclick = () => run('ai-all').catch((e) => mindbase.ui.notify(e.message, 'error'));
+  }
+
+  const openDesign = (f, action) => mindbase.editor.openEditor('canvas', { path: f, action, t: Date.now() }, S.docs[f].name || baseName(f));
+  async function writeExport(f) {
+    const doc = S.docs[f];
+    const out = D.exportPathOf(doc, f);
+    await mindbase.fs.write(out, D.exportHtml(doc, out, f));
+    return out;
+  }
+  async function toAI(kind, f) {
+    const c = ctxOf(f);
+    await mindbase.chat.send(D.prompt(kind, { doc: c.doc, designPath: f, findings: c.findings, uiQuality: c.uiQuality }), { newChat: false });
+    mindbase.ui.notify('Sent to the chat. The checklist updates when the AI saves the design.', 'info');
+  }
+
+  async function run(act) {
+    const f = S.sel;
+    if (act === 'new') return mindbase.commands.execute('designer.new');
+    if (act === 'uiq') {
+      await mindbase.project.useExtension('ui-quality');
+      mindbase.ui.notify('UI Quality is on. New chats can take screenshots.', 'good');
+      return refresh();
+    }
+    if (act === 'open-md') return mindbase.editor.open('DESIGN.md');
+    if (!f || !S.docs[f]) return;
+    if (act === 'dirs') return openDesign(f, 'directions');
+    if (act === 'show') return openDesign(f, 'check');
+    if (act === 'write-md') {
+      if (S.designMd != null && !S.designMd.includes(D.MARK) && !(await mindbase.ui.confirm('DESIGN.md already exists and was not written by the Designer. Replace it?'))) return;
+      await mindbase.fs.write('DESIGN.md', D.markdown(S.docs[f], { source: f }));
+      mindbase.ui.notify('Wrote DESIGN.md. Every UI build in this project now starts from this direction.', 'good');
+      return refresh();
+    }
+    if (act === 'export') {
+      const out = await writeExport(f);
+      mindbase.ui.notify(`Exported ${out}.`, 'good');
+      return refresh();
+    }
+    if (act === 'ai-browser') await writeExport(f); // the AI screenshots the exported file right away
+    if (act.startsWith('ai-')) return toAI(act.slice(3), f);
+  }
+
   mindbase.ready.then(refresh);
   let rt;
-  for (const ev of ['project', 'files', 'visible']) mindbase.on(ev, () => (clearTimeout(rt), (rt = setTimeout(refresh, 200))));
+  for (const ev of ['project', 'files', 'visible']) mindbase.on(ev, () => (clearTimeout(rt), (rt = setTimeout(refresh, 300))));
 </script>
 </body>
 </html>

@@ -6,6 +6,7 @@
   'use strict';
   const R = window.DesignerRender;
   const P = window.DesignerPicker;
+  const D = window.DesignerDirection;
   const $ = (s, el = document) => el.querySelector(s);
   const esc = R.esc;
 
@@ -60,15 +61,24 @@
       S.rawBase = '';
     }
     const path = ctx.input && ctx.input.path;
-    if (path) await open(path);
-    else startScreen();
+    if (path) {
+      await open(path);
+      runAction(ctx.input.action);
+    } else startScreen();
   });
 
   mindbase.on('save', () => save());
   // the side bar can reopen the start screen with another layout or style preselected
   mindbase.on('input', (d) => {
     if (!S.path && !(d && d.path)) startScreen();
+    // the side bar's "Make it ideal" list opens this design with an action
+    else if (d && d.path && S.path === d.path.replace(/\\/g, '/')) runAction(d.action);
   });
+  function runAction(action) {
+    if (!S.doc || !action) return;
+    if (action === 'directions') openDirections();
+    if (action === 'check') setCommentMode(true);
+  }
   mindbase.on('files', async (d) => {
     if (!S.path || !(d.paths || []).some((p) => p.replace(/\\/g, '/') === S.path)) return;
     let text;
@@ -300,6 +310,60 @@
     d.addEventListener('keydown', (e) => e.key === 'Escape' && (e.stopPropagation(), closeDrawer()));
     picker.focus();
   }
+  // ---------- compare directions: the same page in three contrasting styles, side by side ----------
+  // Generating several directions and choosing by eye beats one "safe" pick. Shuffle shows three more; picking one is
+  // undoable like any other style change.
+  function openDirections(shown = []) {
+    closeDrawer();
+    closeDirections();
+    let ids = D.directions(S.doc, { exclude: shown });
+    if (ids.length < 3 && shown.length) (shown = []), (ids = D.directions(S.doc));
+    const all = [...shown, ...ids];
+    const d = document.createElement('div');
+    d.className = 'dirs';
+    const card = (id, current) => {
+      const p = R.PRESETS[id];
+      return `<button class="dir${current ? ' cur' : ''}" data-id="${esc(id)}" title="${current ? 'Keep the current style' : 'Use this style'}"><div class="pv"></div><span class="dir-info"><b>${esc(p.label)}${current ? ' <i>current</i>' : ''}</b><small>${esc(p.note)}</small></span></button>`;
+    };
+    d.innerHTML = `<div class="dr-head"><b>Compare directions</b><span class="dr-hint">Same content in contrasting styles. Click one to use it (Ctrl+Z undoes).</span><span class="grow"></span><button class="mini" id="dirs-more">Shuffle</button><button class="mini" id="dirs-close">Close</button></div><div class="dirs-grid">${card(S.doc.preset, true)}${ids.map((id) => card(id)).join('')}</div>`;
+    $('.main').appendChild(d);
+    d.querySelectorAll('.dir').forEach((b) => {
+      P.preview(b.querySelector('.pv'), { ...S.doc, preset: b.dataset.id, comments: [] }, { scroll: true });
+      b.onclick = () => {
+        const id = b.dataset.id;
+        closeDirections();
+        if (id !== S.doc.preset) change(() => (S.doc.preset = id));
+      };
+    });
+    $('#dirs-more').onclick = () => openDirections(all);
+    $('#dirs-close').onclick = closeDirections;
+    d.addEventListener('keydown', (e) => e.key === 'Escape' && (e.stopPropagation(), closeDirections()));
+    $('#dirs-close').focus();
+  }
+  function closeDirections() {
+    document.querySelector('.dirs')?.remove();
+  }
+
+  // ---------- DESIGN.md: the style as tokens and rules for every later UI build in the project ----------
+  async function exportDesignMd() {
+    const path = await mindbase.ui.prompt({ prompt: 'Write DESIGN.md to (a path inside the project)', value: 'DESIGN.md' });
+    if (!path) return;
+    const clean = path.replace(/\\/g, '/').replace(/^\/+/, '');
+    let old = null;
+    try {
+      old = await mindbase.fs.read(clean);
+    } catch {
+      old = null; // no file yet
+    }
+    if (old != null && !old.includes(D.MARK) && !(await mindbase.ui.confirm(`${clean} already exists and was not written by the Designer. Replace it?`))) return;
+    try {
+      await mindbase.fs.write(clean, D.markdown(S.doc, { source: S.path }));
+      mindbase.ui.notify(`Wrote ${clean}. Point CLAUDE.md or AGENTS.md at it so every UI build follows this direction.`, 'good');
+    } catch (e) {
+      mindbase.ui.notify(`Could not write ${clean}: ${e.message}`, 'error');
+    }
+  }
+
   function closeDrawer() {
     const d = document.querySelector('.drawer');
     if (!d) return;
@@ -706,16 +770,19 @@
         <div class="toolrow"><button class="mini" id="logo2">${B.logo ? 'Change logo…' : 'Choose logo image…'}</button>${B.logo ? '<button class="mini" id="logo-x">Use monogram</button>' : ''}</div><div class="toolrow"><select data-b="show" class="mb-input" aria-label="Show">${[['both', 'Logo + name'], ['logo', 'Logo only'], ['name', 'Name only']].map(([v, l]) => `<option value="${v}" ${B.show === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div>
       <div class="fld"><span>Layout · how the page is built</span>${cur('layout', L.id, L)}<button class="mini" data-browse="layout">Browse ${Object.keys(R.LAYOUTS).length} layouts…</button></div>
-      <div class="fld"><span>Style · how it looks</span>${cur('style', t.id, t)}<button class="mini" data-browse="style">Browse ${Object.keys(R.PRESETS).length} styles…</button></div>
+      <div class="fld"><span>Style · how it looks</span>${cur('style', t.id, t)}<button class="mini" data-browse="style">Browse ${Object.keys(R.PRESETS).length} styles…</button>${t.ai ? `<div class="ai-note"><b>AI look.</b> ${esc(t.ai)}</div>` : ''}<button class="mini" id="dirs" title="See this page in three contrasting styles side by side and pick one">Compare 3 directions…</button></div>
       <label class="fld"><span>Accent colour</span><input type="color" data-o="accent" value="${esc(t.colors.accent)}"></label>
       <label class="fld"><span>Background</span><input type="color" data-o="bg" value="${esc(t.colors.bg)}"></label>
       <label class="fld"><span>Text</span><input type="color" data-o="ink" value="${esc(t.colors.ink)}"></label>
       <label class="fld"><span>Corner radius (px)</span><input type="number" min="0" max="40" data-o="radius" value="${esc(o.radius ?? '')}" placeholder="${t.radius}"></label>
       <label class="fld"><span>Spacing</span><select data-o="density">${[['compact', 'Compact'], ['regular', 'Regular'], ['airy', 'Airy']].map(([v, l]) => `<option value="${v}" ${t.density === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="toolrow"><button class="mini" id="reset">Reset colours to style</button></div>
+      <div class="fld"><span>Direction for the whole project</span><button class="mini" id="dmd" title="Write this style as DESIGN.md: colours, type scale, spacing, radii, motion and do/don't rules that every later UI build follows">Export DESIGN.md…</button></div>
       <div class="hint">Select a section on the page or in the list to edit its content. Fonts load from Google Fonts in the exported page, with system fallbacks offline.</div>
     </div>`;
     box.querySelectorAll('[data-browse]').forEach((b) => (b.onclick = () => openDrawer(b.dataset.browse)));
+    $('#dirs').onclick = () => openDirections();
+    $('#dmd').onclick = exportDesignMd;
     $('#logo').onclick = $('#logo2').onclick = () => chooseImage('__brand:logo');
     if ($('#logo-x')) $('#logo-x').onclick = () => change(() => (propsOf('__brand').logo = ''));
     box.querySelectorAll('[data-b]').forEach((el) =>
@@ -1068,19 +1135,9 @@
       mindbase.ui.notify(`Could not save: ${e.message}`, 'error');
     }
   }
-  const relFrom = (fromDir, target) => {
-    const a = fromDir.split('/').filter(Boolean);
-    const b = target.split('/').filter(Boolean);
-    while (a.length && b.length && a[0] === b[0]) a.shift(), b.shift();
-    return [...a.map(() => '..'), ...b].join('/') || '.';
-  };
-  function exportPath() {
-    return (S.doc.exportPath || `site/${slug(S.doc.name || baseTitle(S.path))}.html`).replace(/\\/g, '/');
-  }
+  const exportPath = () => D.exportPathOf(S.doc, S.path);
   async function writeExport(path) {
-    const dir = path.split('/').slice(0, -1).join('/');
-    const html = R.page(S.doc, { source: S.path, img: (src) => (/^(https?:|data:)/i.test(src) ? src : relFrom(dir, src.replace(/^\.?\//, ''))) });
-    await mindbase.fs.write(path, html);
+    await mindbase.fs.write(path, D.exportHtml(S.doc, path, S.path));
     return path;
   }
   async function exportHtml() {

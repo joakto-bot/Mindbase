@@ -1,0 +1,35 @@
+{
+  "id": "ui-quality",
+  "name": "UI Quality",
+  "version": "1.0.0",
+  "bundled": true,
+  "description": "Interfaces that do not look AI-made: a design direction (DESIGN.md) before any UI code, a checklist of the first- and second-wave AI looks, a deterministic UI check with file:line findings that also works as a CI gate, and real screenshots of your pages at phone, tablet and desktop widths with an audit of overflow, contrast, fonts and tap targets.",
+  "author": "Mindbase",
+  "icon": "eye",
+  "contributes": {
+    "commands": [
+      { "id": "direction", "title": "UI Quality: Set the Design Direction", "prompt": "Set the design direction for this project before more UI work. Use the ui-quality skill, phase 1: real content first, three contrasting directions for me to choose from, then DESIGN.md with real numbers.", "mode": "chat" },
+      { "id": "check", "title": "UI Quality: Check the UI", "prompt": "Check the UI of this project with the ui-quality skill, phase 3: run ui_check, take screenshots of the running app or built pages at 390, 768 and 1280 px with ui_screenshot (start the dev server if needed), then fix the worst problems one at a time and show me what changed.", "mode": "chat" },
+      { "id": "gate", "title": "UI Quality: Add the UI Check to CI", "prompt": "Add the UI check as a gate to this project: copy ui-check.mjs from the ui-quality skill folder to scripts/ui-check.mjs, add an npm script \"lint:ui\" that runs it on the UI source folder, run it once and fix what it reports as fix, and add it to the CI workflow if the project has one.", "mode": "chat" }
+    ]
+  },
+  "modes": [
+    {
+      "id": "build-ui",
+      "label": "Build UI",
+      "icon": "eye",
+      "description": "Build or restyle an interface with a design direction first and a screenshot check at the end, so it does not look AI-made.",
+      "fields": [
+        { "id": "what", "label": "What", "type": "text", "placeholder": "e.g. the pricing page, the settings screen, the whole landing page" },
+        { "id": "direction", "label": "Direction", "type": "select", "options": ["follow DESIGN.md, or propose three if there is none", "propose three new directions", "decide the direction yourself"], "default": "follow DESIGN.md, or propose three if there is none" },
+        { "id": "rounds", "label": "Screenshot rounds", "type": "select", "options": ["3", "1", "5"], "default": "3" }
+      ],
+      "prompt": "Build {{what}}. {{text}}\nUse the ui-quality skill and follow its three phases. Direction: {{direction}}. In phase 3 do up to {{rounds}} screenshot rounds (ui_screenshot at 390, 768 and 1280 px), fixing the single worst problem each round. Project: {{project.name}} (main goal: {{project.mainGoal}})."
+    }
+  ],
+  "skills": ["skills/ui-quality"],
+  "mcpServers": {
+    "ui-quality": { "script": "tools/ui-mcp.mjs", "autoAllow": true, "description": "ui_direction, ui_check and ui_screenshot (local pages only)" }
+  },
+  "templates": []
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Makita 18V cordless drill",
+    "category": "Power tools",
+    "notes": "Two batteries and the charger are in the blue case.",
+    "lentTo": null
+  },
+  {
+    "name": "Bosch orbital sander",
+    "category": "Power tools",
+    "notes": "Takes 125 mm hook-and-loop discs. A spare pack is in the box.",
+    "lentTo": null
+  },
+  {
+    "name": "Aluminium extension ladder 6 m",
+    "category": "Ladders",
+    "notes": "Check the rope and the feet before each use.",
+    "lentTo": "Priya Raman"
+  },
+  {
+    "name": "Pressure washer K4",
+    "category": "Garden",
+    "notes": "Hose reel and patio brush included. Return it drained.",
+    "lentTo": null
+  },
+  {
+    "name": "Petrol hedge trimmer 60 cm",
+    "category": "Garden",
+    "notes": "Two-stroke mix only (50:1). Fuel can is on the shelf.",
+    "lentTo": "Tom Okafor"
+  },
+  {
+    "name": "Manual tile cutter 600 mm",
+    "category": "Hand tools",
+    "notes": "Replacement scoring wheel in the side pocket.",
+    "lentTo": null
+  },
+  {
+    "name": "Digital stud finder",
+    "category": "Measuring",
+    "notes": "Needs one 9 V battery.",
+    "lentTo": null
+  },
+  {
+    "name": "Socket set 94 pieces",
+    "category": "Hand tools",
+    "notes": "Metric and imperial. Count the sockets when it comes back.",
+    "lentTo": null
+  }
+]

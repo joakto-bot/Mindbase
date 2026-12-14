@@ -5,6 +5,7 @@
 import { MemoryStore } from '../memory-engine/store.mjs';
 import { updateProfile, profileForPrompt, SECTIONS } from '../memory-engine/profile.mjs';
 import { runClaude } from './util.mjs';
+import { askOrchestrator } from './router.mjs';
 import { trackJson } from './usage.mjs';
 import { getSettings } from './settings.mjs';
 
@@ -59,17 +60,21 @@ function parse(out) {
 }
 
 // Returns { notes: [titles], user: n } or null when nothing was saved.
-export async function captureTurn(p, { userText, assistantText, session }) {
+export async function captureTurn(p, { userText, assistantText, session, codex }) {
   const st = new MemoryStore({ projectDir: p.dir });
   try {
     st.sync();
     const related = st.search(`${clip(userText, 400)} ${clip(assistantText, 300)}`, { limit: 6 });
-    const out = await runClaude(['-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools', ''], {
-      input: prompt({ userText, assistantText, related, profile: profileForPrompt(1500), projectName: p.kind === 'quick' ? '' : p.name }),
-      timeoutMs: 120000,
-    });
-    trackJson(out, { source: 'capture', projectId: p.id });
-    const a = parse(out);
+    const input = prompt({ userText, assistantText, related, profile: profileForPrompt(1500), projectName: p.kind === 'quick' ? '' : p.name });
+    const meta = { source: 'capture', projectId: p.id };
+    let a;
+    if (codex) {
+      a = await askOrchestrator(input, { ...meta, entry: codex });
+    } else {
+      const out = await runClaude(['-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--tools', ''], { input, timeoutMs: 120000 });
+      trackJson(out, meta);
+      a = parse(out);
+    }
     const saved = [];
     for (const n of (a.notes || []).slice(0, 3)) {
       if (!n?.title || !n?.body) continue;

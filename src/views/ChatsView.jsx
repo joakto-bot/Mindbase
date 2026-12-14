@@ -66,7 +66,7 @@ export default function ChatsView() {
         <span className="actions">
           {wb.projectId && <IconBtn icon="add" title="New Project Chat (Ctrl+Alt+N)" onClick={() => (wb.openChat(wb.projectId, null), wb.focusChat())} />}
           <IconBtn icon="comment" title="New Quick Chat, no project (Ctrl+Alt+Q)" onClick={() => wb.runCommand('claude.quickChat')} />
-          {wb.projectId && <IconBtn icon="organization" title="Multi: Split a Task into Parallel Agents" onClick={() => wb.runCommand('claude.multi')} />}
+          {wb.projectId && <IconBtn icon="organization" title="Multi: Lead Agent with Sub-agents" onClick={() => wb.runCommand('claude.multi')} />}
         </span>
       </div>
       <div className="side-filter">

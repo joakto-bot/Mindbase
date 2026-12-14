@@ -33,6 +33,7 @@ export function useProviders() {
 }
 
 export function useModels(providerId) {
+  const { data } = useProviders();
   const [state, setState] = useState(() => modelsCache.get(providerId || 'subscription') || { list: null, error: null });
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -40,15 +41,18 @@ export function useModels(providerId) {
     const hit = modelsCache.get(id);
     if (hit) return setState(hit);
     setState({ list: null, error: null });
+    let active = true;
     api
       .get(`/api/providers/${id}/models`)
       .then((list) => {
+        if (!active) return;
         const v = { list, error: null };
         modelsCache.set(id, v);
         setState(v);
       })
-      .catch((e) => setState({ list: [], error: e.message }));
-  }, [providerId, tick]);
+      .catch((e) => active && setState({ list: [], error: e.message }));
+    return () => { active = false; };
+  }, [providerId, tick, data]);
   // Rescan: the server forgets its cached list too, then the list is fetched again
   const rescan = async () => {
     const id = providerId || 'subscription';
@@ -75,7 +79,7 @@ export function ModelPicker({ provider, model, onChange, freeOnly: freeOnlyInit 
   const { list, error } = useModels(pid);
   const [freeOnly, setFreeOnly] = useState(freeOnlyInit);
   const isSub = !prov || prov.kind === 'subscription' || prov.kind === 'anthropic' || prov.engine;
-  const shown = (list || []).filter((m) => !freeOnly || m.free);
+  const shown = (list || []).filter((m) => prov?.kind !== 'openrouter' || !freeOnly || m.free);
   const free = shown.filter((m) => m.free);
   const paid = shown.filter((m) => !m.free);
   const label = (m) => `${m.free && !isSub ? '★ ' : ''}${m.name || m.id}${m.context ? ` · ${Math.round(m.context / 1000)}k` : ''}${m.pricePerM && !m.free ? ` · $${m.pricePerM.in.toFixed(2)}/M` : ''}`;
@@ -169,7 +173,7 @@ export default function ModelsPage() {
   useEffect(() => () => Object.values(polls.current).forEach(clearInterval), []);
 
   // After a console window opens (sign in, install, switch), check the app's status until it changes.
-  const watch = (kind, text) => {
+  const watch = (kind, text, action) => {
     const before = JSON.stringify(accounts.list?.find((a) => a.kind === kind) || {});
     setWaiting((w) => ({ ...w, [kind]: text }));
     clearInterval(polls.current[kind]);
@@ -181,6 +185,14 @@ export default function ModelsPage() {
       if (changed || Date.now() - started > 5 * 60e3) {
         clearInterval(polls.current[kind]);
         setWaiting((w) => ({ ...w, [kind]: null }));
+        if (changed && st.signedIn && kind === 'codex') {
+          modelsCache.delete(kind);
+          if (action === 'login' && st.plan === 'ChatGPT plan' && !data.providers.some((p) => p.id === kind)) {
+            await act(kind, 'add');
+            return;
+          }
+          reload().catch((e) => toast(e.message, 'error'));
+        }
         if (changed && st.signedIn) toast(`${st.app}: signed in${st.who ? ` as ${st.who}` : ''}.`, 'good');
       }
     }, 4000);
@@ -192,7 +204,7 @@ export default function ModelsPage() {
       modelsCache.clear();
       await reload();
       if (action === 'login' || action === 'switch' || action === 'install' || (action === 'logout' && r?.hint)) {
-        watch(kind, action === 'install' ? 'Installing in the console window that just opened…' : r?.hint || 'Finish in the console window that just opened…');
+        watch(kind, action === 'install' ? 'Installing in the console window that just opened…' : r?.hint || 'Finish in the console window that just opened…', action);
       } else accounts.load();
       if (action === 'add' && !extra?.another) toast(`${data?.kinds?.[kind]?.label || kind} is now available in the model picker.`, 'good');
       if (action === 'add' && extra?.another) toast(`Added ${r?.name || 'another account'}. Sign in to it below. Note: using several accounts of the same service to get around its usage limits may break that service's terms of use.`, 'info', { sticky: true });
@@ -375,6 +387,7 @@ function AccountCard({ kind, label, help, status, loading, provider, waiting, te
   useEffect(() => setExtra((provider?.extraModels || []).join(', ')), [provider?.extraModels]);
   const st = status || {};
   const added = !!provider;
+  const chatGPT = kind === 'codex';
   let chip;
   if (loading) chip = <span className="chip outline">checking…</span>;
   else if (!st.installed) chip = <span className="chip outline">not installed</span>;
@@ -409,8 +422,8 @@ function AccountCard({ kind, label, help, status, loading, provider, waiting, te
           </button>
         )}
         {st.installed && st.signedIn !== true && (
-          <button className="btn small primary" onClick={() => onAct('login')}>
-            Sign in
+          <button className="btn small primary" disabled={!!waiting} onClick={() => onAct('login')}>
+            {chatGPT ? (added ? 'Sign in with ChatGPT' : 'Sign in and add ChatGPT') : 'Sign in'}
           </button>
         )}
         {st.installed && st.signedIn === true && (
@@ -439,8 +452,8 @@ function AccountCard({ kind, label, help, status, loading, provider, waiting, te
             </button>
           </>
         ) : (
-          <button className={`btn small ${st.signedIn ? 'primary' : ''}`} onClick={() => onAct('add')}>
-            Add to Mindbase
+          (!chatGPT || st.signedIn === true) && <button className={`btn small ${st.signedIn ? 'primary' : ''}`} onClick={() => onAct('add')}>
+            {chatGPT && st.plan === 'ChatGPT plan' ? 'Add ChatGPT subscription' : 'Add to Mindbase'}
           </button>
         )}
       </div>
@@ -484,6 +497,8 @@ function ExtraAccountCard({ provider, label, testing, result, onTest, onRemove, 
         if (x) setSt(x);
         if ((x && JSON.stringify(x) !== before) || Date.now() - started > 5 * 60e3) {
           clearInterval(poll.current);
+          modelsCache.delete(provider.id);
+          onChanged().catch((e) => toast(e.message, 'error'));
           setWaiting(null);
         }
       }, 4000);
@@ -570,10 +585,10 @@ function OrchestratorSection({ providers }) {
   return (
     <section className="panel pad-panel" aria-label="Orchestrator" style={{ marginTop: 16, maxWidth: 760 }}>
       <h2 className="section-title" style={{ margin: 0 }}>
-        Orchestrator (Auto and Multi)
+        Orchestrator and Multi lead
       </h2>
       <p className="muted small-text" style={{ margin: '4px 0 10px', maxWidth: '75ch' }}>
-        Auto and Multi in the chat's model menu ask this model which of the project's models fits a task. It runs once per Auto message and once per Multi task, so a strong model chooses better but costs more.
+        Auto in the chat's model menu asks this model which of the project's models fits each message. Multi runs this model as the lead agent: it works on the task like a normal chat and starts sub-agents on the project's models for parts that can run in parallel. It must run in Claude Code (the Claude subscription or an API provider).
       </p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <select className="select" aria-label="Orchestrator" value={saved && !gone ? 'pick' : 'strongest'} onChange={(e) => save(e.target.value === 'strongest' ? null : { provider: providers[0]?.id || 'subscription', model: providers[0]?.kind === 'subscription' ? 'opus' : '' })}>
@@ -583,6 +598,26 @@ function OrchestratorSection({ providers }) {
         {saved && !gone && <ModelPicker provider={saved.provider} model={saved.model} onChange={(v) => save({ provider: v.provider, model: v.model })} />}
       </div>
       {gone && <p className="small-text" style={{ color: 'var(--s-warn)', margin: '6px 0 0' }}>The chosen provider was removed; the strongest available model is used.</p>}
+      <div className="row" style={{ gap: 16, flexWrap: 'wrap', marginTop: 12 }}>
+        <label className="row" style={{ gap: 8 }}>
+          <span className="small-text">Sub-agents can start sub-agents</span>
+          <select className="select" aria-label="Sub-agents can start sub-agents" value={String(state.settings?.['multi.depth'] || 1)} onChange={(e) => saveSettings({ 'multi.depth': Number(e.target.value) }).catch((er) => toast(er.message, 'error'))}>
+            <option value="1">No (default)</option>
+            <option value="2">Yes, one level</option>
+            <option value="3">Yes, two levels</option>
+          </select>
+        </label>
+        <label className="row" style={{ gap: 8 }}>
+          <span className="small-text">Running at once, per chat</span>
+          <select className="select" aria-label="Sub-agents running at once" value={String(state.settings?.['multi.maxAgents'] || 6)} onChange={(e) => saveSettings({ 'multi.maxAgents': Number(e.target.value) }).catch((er) => toast(er.message, 'error'))}>
+            {[2, 3, 4, 6, 8, 12].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </section>
   );
 }

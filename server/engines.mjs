@@ -22,7 +22,7 @@ function permissionArgs(kind, mode) {
   const edits = mode === 'acceptEdits';
   switch (kind) {
     case 'codex':
-      return yolo ? ['--dangerously-bypass-approvals-and-sandbox'] : edits ? ['--full-auto'] : ['-s', 'read-only'];
+      return yolo ? ['--dangerously-bypass-approvals-and-sandbox'] : edits ? ['-s', 'workspace-write'] : ['-s', 'read-only'];
     case 'gemini':
     case 'qwen':
       return yolo ? ['--yolo'] : edits ? ['--approval-mode', 'auto_edit'] : [];
@@ -316,16 +316,16 @@ export function translate(kind, lines) {
 }
 
 // One-shot answer, used by the provider test. Resolves { ok, text, model }.
-export function askOnce(kind, { model, cwd, prompt, env, maxChars = 400 }) {
+export function askOnce(kind, { model, cwd, prompt, env, maxChars = 400, timeoutMs = 120000 }) {
   return new Promise((resolve) => {
     let text = '';
     let run = null;
-    const timer = setTimeout(() => run?.kill(), 120000);
+    const timer = setTimeout(() => run?.kill(), timeoutMs);
     runEngineTurn(kind, { model, cwd, prompt, env, permissionMode: 'plan' }, (e) => {
       if (e.t === 'text') text += `${e.text}\n`;
       if (e.t === 'done') {
         clearTimeout(timer);
-        resolve({ ok: !e.isError && !!text.trim(), model: e.model, text: (e.isError ? e.error : text.trim()).slice(0, maxChars) || 'No answer' });
+        resolve({ ok: !e.isError && !!text.trim(), model: e.model, usage: e.usage, text: (e.isError ? e.error : text.trim()).slice(0, maxChars) || 'No answer' });
       }
     })
       .then((r) => (run = r))

@@ -8,7 +8,7 @@ export const HOME = homedir();
 export const CLAUDE_DIR = join(HOME, '.claude');
 export const PLUGINS_DIR = join(CLAUDE_DIR, 'plugins');
 export const GLOBAL_SKILLS_DIR = join(CLAUDE_DIR, 'skills');
-export const DATA_DIR = join(HOME, '.mindbase');
+export const DATA_DIR = process.env.MINDBASE_DATA_DIR || join(HOME, '.mindbase');
 export const LIBRARY_DIR = join(DATA_DIR, 'skills');
 export const CACHE_DIR = join(DATA_DIR, 'cache');
 

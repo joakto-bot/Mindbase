@@ -115,6 +115,7 @@
     atkinson: ["'Atkinson Hyperlegible'", 'Atkinson+Hyperlegible:wght@400;700', SANS],
     cinzel: ["'Cinzel'", 'Cinzel:wght@400;600;800', SERIF],
     righteous: ["'Righteous'", 'Righteous', SANS],
+    pixelify: ["'Pixelify Sans'", 'Pixelify+Sans:wght@400;700', SANS],
   };
 
   const STYLES = {
@@ -148,7 +149,7 @@
       label: 'Lo-fi wireframe', level: 1,
       note: 'Grey boxes, dashed outlines and crossed image placeholders. Shows structure before anyone argues about colour.',
       tags: 'wireframe sketch grey draft mockup structure ux plain', fit: 'prototype ux planning client review',
-      font: ['arial', 'arial'], c: { bg: '#fafafa', surface: '#ececec', ink: '#3a3a3a', muted: '#7a7a7a', line: '#9a9a9a', accent: '#5a5a5a', accentInk: '#ffffff' },
+      font: ['arial', 'arial'], c: { bg: '#fafafa', surface: '#ececec', ink: '#3a3a3a', muted: '#666666', line: '#9a9a9a', accent: '#5a5a5a', accentInk: '#ffffff' },
       radius: 4, weight: 700, tracking: '0', scale: 1.15,
       fx: { border: 2, bc: 'line', shadow: 'none', btn: 'outline', ph: 'cross', img: 'grayscale', motion: 0, eyebrow: 'bracket', arrow: false },
       css: '.mbp .card,.mbp .plan,.mbp .media{border-style:dashed}',
@@ -215,6 +216,7 @@
     },
     newspaper: {
       label: 'Broadsheet', level: 2,
+      ai: "Newspaper cosplay when the content is not news: use it for real editorial content only.",
       note: 'Newsprint grey, high-contrast old-style serif, double rules and greyscale photos.',
       tags: 'newspaper news serif print classic editorial journalism', fit: 'news magazine blog local journal publisher',
       font: ['oldstandard', 'newsreader'], c: { bg: '#f3efe6', surface: '#e7e1d3', ink: '#141414', muted: '#4d4a43', line: '#1a1a1a', accent: '#141414', accentInk: '#f3efe6' },
@@ -234,7 +236,7 @@
       label: 'Japandi', level: 2,
       note: 'Rice-paper beige, a mincho serif and a muted persimmon. Quiet, ordered, lots of air.',
       tags: 'japanese zen calm minimal warm natural quiet', fit: 'tea ceramics craft wellness spa hotel architecture',
-      font: ['shippori', 'zenkaku'], c: { bg: '#f2efe9', surface: '#e7e1d6', ink: '#2b2926', muted: '#7d766d', line: '#d8d0c3', accent: '#9c4a2f', accentInk: '#ffffff' },
+      font: ['shippori', 'zenkaku'], c: { bg: '#f2efe9', surface: '#e7e1d6', ink: '#2b2926', muted: '#68625a', line: '#d8d0c3', accent: '#9c4a2f', accentInk: '#ffffff' },
       radius: 0, weight: 600, tracking: '0.01em', scale: 1.2,
       fx: { shadow: 'none', density: 'airy', eyebrow: 'dot', motion: 2 },
     },
@@ -254,11 +256,20 @@
       radius: 0, weight: 600, tracking: '0', scale: 1.2,
       fx: { eyebrow: 'smallcaps', shadow: 'none', btn: 'outline', motion: 0 },
     },
+    tufte: {
+      label: 'Tufte handout', level: 2,
+      note: 'Near-white paper, an old-style book serif in italics, small caps and links underlined in the text colour. A printed handout, not a web page.',
+      tags: 'book serif scholarly essay calm print typographic reading quiet', fit: 'essay research report book blog writer documentation',
+      font: ['garamond', 'garamond'], c: { bg: '#fffff8', surface: '#f7f7ee', ink: '#111111', muted: '#4a4a4a', line: '#d9d9cc', accent: '#111111', accentInk: '#fffff8' },
+      radius: 0, weight: 400, tracking: '0', scale: 1.2,
+      fx: { btn: 'underline', eyebrow: 'smallcaps', shadow: 'none', motion: 0, arrow: false, base: 19, density: 'airy' },
+      css: '.mbp h1,.mbp h2{font-style:italic}.mbp .lead{font-style:italic;max-width:55ch}.mbp p{max-width:62ch}',
+    },
     flat: {
       label: 'Flat colour', level: 2,
       note: 'Solid colour blocks, no shadows or gradients, a rounded heavy sans. Bright and direct.',
       tags: 'flat colorful bright friendly simple blocks modern', fit: 'app startup kids education nonprofit',
-      font: ['nunito', 'nunito'], c: { bg: '#ffffff', surface: '#eef6ff', ink: '#1b2440', muted: '#5a6585', line: '#e1e7f2', accent: '#ff6b35', accentInk: '#ffffff', accent2: '#2ec4b6' },
+      font: ['nunito', 'nunito'], c: { bg: '#ffffff', surface: '#eef6ff', ink: '#1b2440', muted: '#5a6585', line: '#e1e7f2', accent: '#ff6b35', accentInk: '#1b2440', accent2: '#2ec4b6' },
       radius: 10, weight: 900, tracking: '-0.02em', scale: 1.24,
       fx: { shadow: 'none', alt: 'color', eyebrow: 'pill', border: 0 },
     },
@@ -266,7 +277,7 @@
       label: 'Soft pastel', level: 2,
       note: 'Blush, lilac and sky, a rounded sans, big friendly corners and soft shadows.',
       tags: 'pastel soft cute friendly gentle feminine light rounded', fit: 'beauty creator linkbio kids wellness bakery',
-      font: ['quicksand', 'quicksand'], c: { bg: '#fdf6f9', surface: '#f3e8ff', ink: '#3a2e4a', muted: '#7d7090', line: '#eadcf2', accent: '#e57fa5', accentInk: '#ffffff', accent2: '#9ad0ec' },
+      font: ['quicksand', 'quicksand'], c: { bg: '#fdf6f9', surface: '#f3e8ff', ink: '#3a2e4a', muted: '#6a5e7e', line: '#eadcf2', accent: '#e57fa5', accentInk: '#3a2e4a', accent2: '#9ad0ec' },
       radius: 22, weight: 700, tracking: '-0.01em', scale: 1.22,
       fx: { shadow: 'soft', btn: 'pill', eyebrow: 'pill', border: 0, motion: 2 },
     },
@@ -310,10 +321,19 @@
     // ---------------- level 3: professional ----------------
     editorial: {
       label: 'Editorial', level: 3,
+      ai: "Warm editorial: cream paper, a contrast serif and an orange accent is what AI tools fall back to when told not to look like AI.",
       note: 'Magazine serif headlines, warm paper, hairline rules, an ink-orange accent.',
       tags: 'editorial magazine serif warm elegant classic content', fit: 'studio publisher blog magazine agency architecture',
       font: ['instrument', 'inter'], c: { bg: '#f4f1ea', surface: '#ebe5d8', ink: '#1b1a17', muted: '#6b655a', line: '#d6cfc0', accent: '#c2410c', accentInk: '#ffffff' },
       radius: 2, weight: 400, tracking: '-0.01em', scale: 1.25,
+    },
+    'cold-editorial': {
+      label: 'Cold editorial', level: 3,
+      note: 'Bright white, a black high-contrast serif display, a plain grotesk for text, one ultramarine accent. A magazine without the cream.',
+      tags: 'editorial magazine serif modern elegant crisp content cool white', fit: 'publisher magazine studio architecture agency blog culture',
+      font: ['bodoni', 'worksans'], c: { bg: '#ffffff', surface: '#f2f3f5', ink: '#0b0b0c', muted: '#55575c', line: '#d9dbe0', accent: '#1f3bd1', accentInk: '#ffffff' },
+      radius: 0, weight: 400, tracking: '-0.02em', scale: 1.32,
+      fx: { shadow: 'none', eyebrow: 'plain', motion: 1, density: 'airy' },
     },
     studio: {
       label: 'Studio', level: 3,
@@ -324,6 +344,7 @@
     },
     terminal: {
       label: 'Terminal', level: 3,
+      ai: "Dark signal (near-black and acid lime): right for real developer tools, generic anywhere else.",
       note: 'Technical and dark: monospaced headings, near-black, an acid-lime accent, square corners.',
       tags: 'dark technical developer mono hacker code terminal', fit: 'devtool cli api open-source ai security',
       font: ['plexmono', 'plexsans'], c: { bg: '#0e0f0c', surface: '#171914', ink: '#e8e6df', muted: '#8f8d84', line: '#2a2c25', accent: '#d4ff3a', accentInk: '#0e0f0c' },
@@ -332,6 +353,7 @@
     },
     midnight: {
       label: 'Midnight', level: 3,
+      ai: "Navy with a periwinkle accent and Inter: the generic AI-startup dark.",
       note: 'Calm product dark: deep navy, a geometric grotesk, a cool periwinkle accent.',
       tags: 'dark calm product modern cool navy tech', fit: 'saas app ai startup fintech',
       font: ['spacegrotesk', 'inter'], c: { bg: '#0b1020', surface: '#121a30', ink: '#e6e9f2', muted: '#8d96ad', line: '#1f2944', accent: '#7aa2ff', accentInk: '#0b1020' },
@@ -339,6 +361,7 @@
     },
     'saas-clean': {
       label: 'Clean SaaS', level: 3,
+      ai: "SaaS card kit: Inter only, an indigo accent, soft shadows and pill labels, the default AI product page.",
       note: 'White, cool greys, an indigo accent, soft shadows and pill labels. The tidy modern product page.',
       tags: 'clean modern product light friendly professional saas', fit: 'saas startup app b2b ai productivity',
       font: ['inter', 'inter'], c: { bg: '#ffffff', surface: '#f6f7f9', ink: '#0f1222', muted: '#5b6275', line: '#e6e8ee', accent: '#4f46e5', accentInk: '#ffffff', card: '#ffffff' },
@@ -390,7 +413,7 @@
       label: 'Wedding blush', level: 3,
       note: 'Blush and dusty rose, a delicate display serif, arched images and pill buttons.',
       tags: 'romantic elegant soft feminine wedding delicate pastel', fit: 'wedding florist bridal photography event beauty',
-      font: ['italiana', 'lora'], c: { bg: '#fbf5f2', surface: '#f4e6e0', ink: '#3b2a28', muted: '#87706b', line: '#ead8d1', accent: '#b5766a', accentInk: '#ffffff' },
+      font: ['italiana', 'lora'], c: { bg: '#fbf5f2', surface: '#f4e6e0', ink: '#3b2a28', muted: '#745e59', line: '#ead8d1', accent: '#b5766a', accentInk: '#ffffff' },
       radius: 18, weight: 400, tracking: '0.01em', scale: 1.28,
       fx: { img: 'arch', btn: 'pill', eyebrow: 'smallcaps', shadow: 'none', density: 'airy', motion: 2 },
     },
@@ -446,7 +469,7 @@
       label: 'White cube', level: 3,
       note: 'Gallery white, a refined Caslon, tiny grey captions, an enormous amount of space.',
       tags: 'gallery art minimal white elegant quiet museum', fit: 'gallery museum artist photography portfolio architecture',
-      font: ['caslon', 'inter'], c: { bg: '#ffffff', surface: '#f5f5f3', ink: '#111111', muted: '#8a8a8a', line: '#e6e6e6', accent: '#111111', accentInk: '#ffffff' },
+      font: ['caslon', 'inter'], c: { bg: '#ffffff', surface: '#f5f5f3', ink: '#111111', muted: '#6b6b6b', line: '#e6e6e6', accent: '#111111', accentInk: '#ffffff' },
       radius: 0, weight: 400, tracking: '-0.015em', scale: 1.22, rules: false,
       fx: { shadow: 'none', eyebrow: 'plain', btn: 'underline', density: 'airy', arrow: false },
     },
@@ -500,6 +523,7 @@
     },
     terracotta: {
       label: 'Desert terracotta', level: 3,
+      ai: "Close to warm editorial: cream sand, a display serif and a terracotta accent.",
       note: 'Sand, clay and olive, a warm display serif and a little grain. Sun-baked and earthy.',
       tags: 'earthy warm natural terracotta organic mediterranean', fit: 'hotel travel ceramics restaurant wellness interior',
       font: ['dmserif', 'outfit'], c: { bg: '#f4e9dc', surface: '#e9d3bd', ink: '#3a2219', muted: '#7c5f51', line: '#dcc3aa', accent: '#c0532f', accentInk: '#ffffff', accent2: '#7c8b5a' },
@@ -516,6 +540,7 @@
     },
     'oled-dark': {
       label: 'OLED black', level: 3,
+      ai: "Dark signal: true black, one acid mint accent, Inter only.",
       note: 'True black, off-white type and one mint accent with a faint glow. Easy on night eyes.',
       tags: 'dark black minimal modern night tech sleek', fit: 'app ai devtool music gaming startup',
       font: ['inter', 'inter'], c: { bg: '#000000', surface: '#0d0d0d', ink: '#f2f2f2', muted: '#8a8a8a', line: '#1f1f1f', accent: '#00e5a0', accentInk: '#000000' },
@@ -599,6 +624,33 @@
       fx: { shadow: 'bevel', btn: 'bevel', border: 0, eyebrow: 'plain', motion: 0, arrow: false, base: 15, ph: 'plain' },
       css: '.mbp .card::before{content:"";display:block;height:20px;margin:-2px -2px 14px;background:linear-gradient(90deg,#000080,#1084d0)}.mbp .features.cards .item,.mbp .plan,.mbp .cta .box{padding-top:2px}.mbp .nav{background:#000080;color:#fff}',
     },
+    'mac-classic': {
+      label: 'Mac System 6', level: 4,
+      note: 'One-bit black on white, pixel headings, a striped title bar and square windows with a 1px drop shadow. A 1987 Macintosh.',
+      tags: 'retro mac macintosh 80s monochrome 1-bit pixel nostalgic computer', fit: 'software indie hobby portfolio museum creator',
+      font: ['pixelify', 'verdana'], c: { bg: '#ffffff', surface: '#ffffff', ink: '#000000', muted: '#333333', line: '#000000', accent: '#000000', accentInk: '#ffffff' },
+      radius: 0, weight: 700, tracking: '0', scale: 1.16,
+      fx: { border: 1, bc: 'ink', shadow: 'none', btn: 'outline', img: 'contrast', eyebrow: 'plain', motion: 0, arrow: false, ph: 'cross', base: 15 },
+      css: '.mbp .card,.mbp .plan,.mbp .media{box-shadow:2px 2px 0 #000}.mbp .btn{border:2px solid #000;border-radius:8px}.mbp .nav{background:repeating-linear-gradient(180deg,#000 0 1px,#fff 1px 3px);border-bottom:1px solid #000}.mbp .nav .brand,.mbp .nav ul{background:#fff;padding:3px 10px}.mbp .nav .btn{background:#fff}',
+    },
+    'luna-xp': {
+      label: 'Windows XP', level: 4,
+      note: 'Bright blue title bars, beige panels, Tahoma and a green Start-button accent. The 2001 desktop.',
+      tags: 'retro windows xp 2000s nostalgic glossy blue computer', fit: 'software gaming hobby creator portfolio community',
+      font: ['tahoma', 'tahoma'], c: { bg: '#ece9d8', surface: '#ffffff', ink: '#000000', muted: '#3b3b3b', line: '#7f9db9', accent: '#24792a', accentInk: '#ffffff', accent2: '#0a246a' },
+      radius: 3, weight: 700, tracking: '0', scale: 1.16,
+      fx: { btn: 'glossy', border: 1, bc: 'line', shadow: 'soft', eyebrow: 'plain', motion: 1, arrow: false, base: 14 },
+      css: '.mbp .nav{background:linear-gradient(180deg,#0058ee,#3a93ff 8%,#0058ee 40%,#0047d6 88%,#003dd3);color:#fff;border:0}.mbp .nav ul{color:#fff}.mbp .card,.mbp .plan{border-top:20px solid #0058ee;border-radius:8px 8px 3px 3px}',
+    },
+    'dos-tui': {
+      label: 'DOS text mode', level: 4,
+      note: 'Blue screen, double-line box borders, cyan highlights, black drop shadows and a grey menu bar. A 1990 text-mode app.',
+      tags: 'retro dos terminal text-mode mono 90s blue nostalgic computer ascii', fit: 'devtool cli software hobby retro gaming',
+      font: ['vt323', 'vt323'], c: { bg: '#0000aa', surface: '#000080', ink: '#ffffff', muted: '#aaaaaa', line: '#55ffff', accent: '#55ffff', accentInk: '#000000', accent2: '#ffff55' },
+      radius: 0, weight: 400, tracking: '0', scale: 1.15,
+      fx: { border: 3, bc: 'ink', shadow: 'none', btn: 'solid', eyebrow: 'bracket', motion: 0, arrow: false, base: 21, ph: 'plain', img: 'pixel' },
+      css: '.mbp .card,.mbp .plan{border-style:double;box-shadow:10px 10px 0 #000}.mbp .media{border:3px double var(--ink)}.mbp .btn{border-radius:0;box-shadow:6px 6px 0 #000}.mbp .nav{background:#aaaaaa;color:#000;border:0}.mbp .nav ul{color:#000}.mbp .nav .btn{box-shadow:none}',
+    },
     geocities: {
       label: 'Web 1.0 homepage', level: 4,
       note: 'A starfield, Comic Sans, rainbow headlines, a scrolling marquee and bevelled buttons. Under construction.',
@@ -648,6 +700,15 @@
       font: ['archivoblack', 'worksans'], c: { bg: '#f4efe6', surface: '#ffd9ec', ink: '#16264d', muted: '#4a5677', line: '#16264d', accent: '#ff48b0', accentInk: '#16264d', accent2: '#0078bf' },
       radius: 0, weight: 400, tracking: '-0.02em', scale: 1.3,
       fx: { heading: 'misreg', bg: 'noise', img: 'duotone', eyebrow: 'tag', shadow: 'accent', border: 2, bc: 'ink' },
+    },
+    dither: {
+      label: 'Halftone zine', level: 4,
+      note: 'Black ink on white, photos screened into coarse halftone dots, heavy uppercase type and one spot red. Photocopied, not rendered.',
+      tags: 'halftone dither monochrome print zine grain experimental texture photocopy', fit: 'music zine art studio photography event indie',
+      font: ['archivoblack', 'worksans'], c: { bg: '#ffffff', surface: '#f1f1f1', ink: '#000000', muted: '#3d3d3d', line: '#000000', accent: '#ff2a00', accentInk: '#000000' },
+      radius: 0, weight: 400, case: 'uppercase', tracking: '-0.01em', scale: 1.3,
+      fx: { bg: 'halftone', img: 'contrast', shadow: 'none', border: 2, bc: 'ink', btn: 'hard', eyebrow: 'bracket', motion: 1, ph: 'cross' },
+      css: '.mbp{background-image:radial-gradient(rgba(0,0,0,.13) 1.3px,transparent 1.7px);background-size:7px 7px}.mbp .media{position:relative}.mbp .media img{filter:grayscale(1) contrast(1.9)}.mbp .media::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 42%,#fff 46%) 0 0/5px 5px}',
     },
     scrapbook: {
       label: 'Scrapbook', level: 4,
@@ -738,6 +799,7 @@
     // ---------------- level 5: advanced (depth, materials, motion) ----------------
     'glass-aurora': {
       label: 'Glass aurora', level: 5,
+      ai: "Glass, aurora and violet gradients without a reason: the first-wave AI look.",
       note: 'Frosted glass panels floating over a slowly moving aurora, gradient headlines, soft glow.',
       tags: 'glassmorphism aurora futuristic dark gradient premium animated', fit: 'ai saas startup crypto app launch',
       font: ['jakarta', 'jakarta'], c: { bg: '#0b0d1a', surface: '#1a1f3a', ink: '#f2f4ff', muted: '#a7aed0', line: '#2b3156', accent: '#8b9dff', accentInk: '#0b0d1a', accent2: '#ff7ad9', card: '#ffffff12' },
@@ -746,6 +808,7 @@
     },
     'liquid-chrome': {
       label: 'Liquid chrome', level: 5,
+      ai: "Liquid chrome headlines: a component-library effect now seen everywhere.",
       note: 'Polished metal headlines with a moving sheen, chrome buttons and smoky black. Premium tech launch.',
       tags: 'chrome metallic premium dark futuristic sleek animated', fit: 'hardware launch automotive music fashion ai',
       font: ['unbounded', 'inter'], c: { bg: '#0a0a0b', surface: '#141416', ink: '#f4f4f5', muted: '#9a9aa2', line: '#26262b', accent: '#d9dce1', accentInk: '#0a0a0b', accent2: '#7c8796' },
@@ -772,7 +835,7 @@
       label: 'Soft neumorphism', level: 5,
       note: 'Everything moulded from one soft grey surface with paired light and dark shadows.',
       tags: 'neumorphism soft ui monochrome tactile calm minimal', fit: 'app smart-home dashboard music utility',
-      font: ['nunito', 'nunito'], c: { bg: '#e0e5ec', surface: '#e0e5ec', ink: '#2d3748', muted: '#6b7a90', line: '#cfd6e0', accent: '#6c63ff', accentInk: '#ffffff', card: '#e0e5ec' },
+      font: ['nunito', 'nunito'], c: { bg: '#e0e5ec', surface: '#e0e5ec', ink: '#2d3748', muted: '#53617a', line: '#cfd6e0', accent: '#6c63ff', accentInk: '#ffffff', card: '#e0e5ec' },
       radius: 20, weight: 800, tracking: '-0.02em', scale: 1.24, rules: false,
       fx: { shadow: 'neu', surface: 'bg', btn: 'neu', border: 0, eyebrow: 'plain', motion: 2 },
     },
@@ -787,6 +850,7 @@
     },
     'cinema-dark': {
       label: 'Cinematic dark', level: 5,
+      ai: "Indigo on near-black with Inter: the most copied product look of recent years.",
       note: 'Near-black with ambient light leaks, gradient-to-grey headlines and spotlight cards. A premium product in the dark.',
       tags: 'dark cinematic premium sleek modern glow gradient', fit: 'saas devtool ai startup app productivity',
       font: ['intertight', 'inter'], c: { bg: '#08090a', surface: '#101113', ink: '#f7f8f8', muted: '#8a8f98', line: '#1e2024', accent: '#5e6ad2', accentInk: '#ffffff', accent2: '#b4bcff', card: '#0e0f11' },
@@ -796,6 +860,7 @@
     },
     'gradient-mesh': {
       label: 'Gradient mesh', level: 5,
+      ai: "A violet colour mesh behind white cards: the gradient AI pages default to.",
       note: 'Vivid colour mesh behind white cards with deep soft shadows and a gentle shimmer.',
       tags: 'gradient colorful modern premium vibrant animated tech', fit: 'saas fintech api startup payments ai',
       font: ['sora', 'inter'], c: { bg: '#ffffff', surface: '#f6f9fc', ink: '#0a2540', muted: '#425466', line: '#e3e8ee', accent: '#5b4bff', accentInk: '#ffffff', accent2: '#00d4ff', card: '#ffffff' },
@@ -821,6 +886,7 @@
     },
     'bento-pro': {
       label: 'Spotlight bento', level: 5,
+      ai: "Spotlight bento tiles: a component-library signature seen on most AI-made pages.",
       note: 'Off-white tiles with crisp hairlines that lift and tilt slightly toward the cursor. A tidy product grid.',
       tags: 'bento clean modern product premium grid animated', fit: 'saas app hardware startup ai portfolio',
       font: ['geist', 'geist'], c: { bg: '#fafafa', surface: '#f0f0f0', ink: '#111111', muted: '#666666', line: '#e8e8e8', accent: '#ff5b1f', accentInk: '#ffffff', card: '#ffffff' },

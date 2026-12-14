@@ -1,0 +1,7 @@
+{
+  "name": "landing",
+  "suiteVersion": 1,
+  "budgetMinutes": 45,
+  "start": null,
+  "pages": ["index.html"]
+}

@@ -9,7 +9,8 @@
 //
 // The rules follow the patterns described in the research on AI-made pages (first wave: stock copy, purple
 // gradients, Inter everywhere, hero + logos + three cards; second wave: cream paper with serif and terracotta,
-// near-black with one acid accent, labels above every heading, "A · B · C" chrome).
+// near-black with one acid accent, labels above every heading, "A · B · C" chrome; glass, gradient text, the SaaS
+// card kit, bento + marquee, newspaper cosplay) plus the colour contrast that web accessibility audits check first.
 (function () {
   'use strict';
   const R = window.DesignerRender;
@@ -90,6 +91,20 @@
   }
   const isSerif = (stack) => /(^|[,\s'])serif\s*$/i.test(String(stack || '').trim()) && !/sans-serif\s*$/i.test(String(stack || '').trim());
   const isInter = (stack) => /^'?inter'?\s*(,|$)/i.test(String(stack || '').trim());
+  // WCAG contrast ratio of two #rgb/#rrggbb colours; null when either is not a plain hex colour
+  function contrast(a, b) {
+    const L = (hex) => {
+      const c = hexToHsl(hex);
+      if (!c) return null;
+      const [r, g, b2] = [c.r, c.g, c.b].map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b2;
+    };
+    const x = L(a);
+    const y = L(b);
+    return x == null || y == null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  const ratio = (n) => `${(Math.floor(n * 10) / 10).toFixed(1)}:1`;
+  const CARD_SECTIONS = (s) => (s.type === 'features' && s.props?.variant === 'cards') || (s.type === 'posts' && s.props?.variant === 'cards') || ['bento', 'pricing', 'products'].includes(s.type);
 
   // ---------- the check ----------
   function check(doc) {
@@ -136,7 +151,7 @@
     // a small label above (almost) every heading
     const eyeSecs = main.filter((s) => EYEBROW_TYPES.has(s.type));
     const withEye = eyeSecs.filter((s) => String(s.props?.eyebrow || '').trim());
-    if (withEye.length >= 3 && withEye.length / eyeSecs.length >= 0.75) add('eyebrow-everywhere', 'idea', '', '', `${withEye.length} of ${eyeSecs.length} sections have a small label above the heading. Labels everywhere are template chrome: keep one or two where they add information.`);
+    if (withEye.length >= 3 && withEye.length / eyeSecs.length >= 0.75) add('eyebrow-everywhere', 'idea', '', '', `${withEye.length} of ${eyeSecs.length} sections have a small label above the heading${R.theme(doc).fx?.eyebrow === 'smallcaps' ? ' in spaced small caps' : ''}. Labels everywhere are template chrome: keep one or two where they add information.`);
 
     // the stock landing page skeleton
     const seq = main.map((s) => s.type);
@@ -173,6 +188,38 @@
         add('violet-gradient', 'idea', '', '', 'Purple and indigo gradients are the first-wave AI look. Pick an accent from the brand, or a style without gradients.');
     }
     if (isInter(t.fonts.display) && isInter(t.fonts.body)) add('inter-only', 'idea', '', '', 'Inter for headlines and text is the default AI typography. Pair it with a display face with character, or pick a style with its own type.');
+
+    // a style the catalogue marks as a known AI look, when no palette rule above already said so and it is not customised
+    const ov = doc.overrides || {};
+    const palette = out.some((x) => ['warm-editorial', 'dark-signal', 'violet-gradient'].includes(x.rule));
+    // (the newspaper style has its own content-aware rule below)
+    if (t.ai && !palette && !ov.accent && !ov.bg && t.id !== 'newspaper') add('ai-style', 'idea', '', '', `The “${t.label}” style: ${t.ai} Keep it if you chose it for this brand; otherwise compare it with two other directions, or give it the brand’s own accent.`);
+
+    // effects: glass, gradient text, and several expressive techniques at once
+    if (fx.surface === 'glass') add('glass', 'idea', '', '', 'Frosted glass panels without a photo or video behind them are decoration, a first-wave AI look. Use glass only over real imagery, or solid surfaces.');
+    if (['gradient', 'rainbow', 'chrome'].includes(fx.heading) && !out.some((x) => x.rule === 'violet-gradient')) add('gradient-text', 'idea', '', '', 'Gradient or chrome headline text is a component-library effect seen on most generated pages. Let the words and the typeface carry the headline.');
+    const effects = [['mesh', 'meshsoft', 'aurora', 'glow', 'iridescent', 'lightleak'].includes(fx.bg) && 'an animated or glowing background', fx.surface === 'glass' && 'glass panels', ['gradient', 'rainbow', 'chrome', 'glitch', 'glow'].includes(fx.heading) && 'a headline effect', (fx.motion ?? 1) >= 3 && 'rich motion', (fx.tilt || 0) > 0 && 'tilting cards', ['gradient', 'glow', 'chrome', 'glossy'].includes(fx.btn) && 'effect buttons'].filter(Boolean);
+    if (effects.length >= 3) add('too-many-effects', 'idea', '', '', `This page stacks ${effects.length} effects: ${effects.join(', ')}. One distinctive technique per page reads as designed; several at once read as a template. Keep the one that fits the brand.`);
+
+    // the SaaS card kit: big round corners with the same soft shadow on every card
+    if (t.radius >= 12 && ['soft', 'lift'].includes(fx.shadow) && main.filter(CARD_SECTIONS).length >= 2) add('card-kit', 'idea', '', '', `Cards with ${t.radius}px corners and the same soft shadow in every section is the “SaaS card kit” look. Use fewer cards (rows, lists, plain text), or smaller radii and a border instead of a shadow.`);
+
+    // bento grid plus a logo strip or marquee
+    if (seq.includes('bento') && (seq.includes('marquee') || seq.includes('logos'))) add('bento-marquee', 'idea', '', '', 'A bento grid plus a logo strip or marquee is a component-library signature of generated landing pages. Keep the one that carries real content.');
+
+    // newspaper layout for content that is not news
+    const L = R.layoutOf(doc);
+    const reading = seq.filter((x) => x === 'posts').length + seq.filter((x) => x === 'text').length;
+    if ((['newspaper', 'magazine'].includes(L.id) || t.id === 'newspaper') && reading < 2) add('newspaper-cosplay', 'idea', '', '', 'A newspaper or magazine look on a page without articles is “newspaper cosplay”, a second-wave AI look. Use it for real editorial content (posts, stories), or pick a layout that fits what the page does.');
+
+    // colour contrast (WCAG AA: 4.5:1 for text, 3:1 at least for large or bold labels)
+    const c = t.colors;
+    const inkC = contrast(c.ink, c.bg);
+    if (inkC != null && inkC < 4.5) add('contrast-text', 'fix', '', '', `Body text has a contrast of ${ratio(inkC)} on the background; it needs at least 4.5:1 to be readable. Change the ink or background colour in the Page panel.`);
+    const mutedC = contrast(c.muted, c.bg);
+    if (mutedC != null && mutedC < 4.5 && !(inkC != null && inkC < 4.5)) add('contrast-muted', 'check', '', '', `Secondary text (leads, captions, labels) has a contrast of ${ratio(mutedC)} on the background; WCAG AA asks for 4.5:1. Pick a darker background or a style whose grey text fits it.`);
+    const btnC = ['outline', 'underline', 'native'].includes(fx.btn) ? null : contrast(c.accentInk, c.accent);
+    if (btnC != null && btnC < 4.5) add('contrast-button', btnC < 3 ? 'fix' : 'check', '', '', `Button text has a contrast of ${ratio(btnC)} on the accent colour; WCAG AA asks for 4.5:1 at this size. Use a darker (or lighter) accent in the Page panel.`);
 
     const order = { fix: 0, check: 1, idea: 2 };
     const pos = (sid) => (sid === '__brand' ? -1 : sid ? secs.findIndex((s) => s.id === sid) : 1e6);

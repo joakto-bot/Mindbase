@@ -41,10 +41,10 @@ export function modelsFromJson(out) {
   }
 }
 
-export function recordUsage({ projectId = null, session = null, source = 'chat', provider = 'subscription', models }, file = USAGE_FILE) {
+export function recordUsage({ projectId = null, session = null, source = 'chat', provider = 'subscription', route, models }, file = USAGE_FILE) {
   if (!models || !Object.keys(models).length) return;
   try {
-    appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), projectId, session, source, provider, models }) + '\n', 'utf8');
+    appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), projectId, session, source, provider, route, models }) + '\n', 'utf8');
   } catch {
     // statistics must never break a chat
   }
@@ -89,7 +89,9 @@ export function summarize(entries, { days = 30, now = new Date() } = {}) {
     byDay.set(localDay(d), { day: localDay(d), ...ZERO() });
   }
   const totals = ZERO();
-  const groups = { project: new Map(), model: new Map(), source: new Map(), provider: new Map() };
+  const routes = [];
+  const previous = new Map();
+  const groups = { session: new Map(), project: new Map(), model: new Map(), source: new Map(), provider: new Map() };
   const bump = (map, id) => {
     if (!map.has(id)) map.set(id, { id, ...ZERO() });
     return map.get(id);
@@ -97,8 +99,19 @@ export function summarize(entries, { days = 30, now = new Date() } = {}) {
   for (const e of entries) {
     const t = new Date(e.ts);
     if (!(t >= start) || t > now) continue;
+    if (e.session) {
+      const key = [e.projectId, e.session].join('/');
+      const model = e.provider + '/' + (e.route?.model || Object.keys(e.models || {})[0]);
+      const switched = previous.has(key) && previous.get(key) !== model;
+      previous.set(key, model);
+      if (e.route) {
+        const fresh = Object.values(e.models || {}).reduce((sum, m) => sum + (m.in || 0) + (m.cacheWrite || 0), 0);
+        routes.push({ ...e.route, session: e.session, ts: e.ts, provider: e.provider, switched, fresh });
+      }
+    }
     const day = byDay.get(localDay(t));
     const rows = [totals, day, bump(groups.project, e.projectId || 'none'), bump(groups.source, e.source || 'chat'), bump(groups.provider, e.provider || 'subscription')];
+    if (e.session) rows.push(bump(groups.session, [e.projectId, e.session].join('/')));
     for (const r of rows) if (r) r.turns += 1;
     for (const [model, m] of Object.entries(e.models || {})) {
       for (const r of rows) if (r) add(r, m);
@@ -113,6 +126,8 @@ export function summarize(entries, { days = 30, now = new Date() } = {}) {
     from: localDay(start),
     totals,
     byDay: [...byDay.values()],
+    routes: routes.slice(-100).reverse(),
+    bySession: sorted(groups.session),
     byProject: sorted(groups.project),
     byModel: sorted(groups.model),
     bySource: sorted(groups.source),

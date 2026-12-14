@@ -1,0 +1,11 @@
+{
+  "name": "dupfind",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "bin": { "dupfind": "bin/dupfind.mjs" },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

@@ -70,6 +70,12 @@ const parseArgs = (s) => {
   }
 };
 
+function bridgeUsage(u = {}) {
+  const total = Number(u?.prompt_tokens) || 0;
+  const cached = Math.max(0, Math.min(total, Number(u?.prompt_tokens_details?.cached_tokens ?? u?.prompt_cache_hit_tokens) || 0));
+  return { input_tokens: total - cached, output_tokens: u?.completion_tokens || 0, ...(cached ? { cache_read_input_tokens: cached } : {}) };
+}
+
 export function fromOpenAI(j, model) {
   const c = j.choices?.[0] || {};
   const m = c.message || {};
@@ -85,7 +91,7 @@ export function fromOpenAI(j, model) {
     content,
     stop_reason: (m.tool_calls || []).length ? 'tool_use' : STOP[c.finish_reason] || 'end_turn',
     stop_sequence: null,
-    usage: { input_tokens: j.usage?.prompt_tokens || 0, output_tokens: j.usage?.completion_tokens || 0 },
+    usage: bridgeUsage(j.usage),
   };
 }
 
@@ -102,7 +108,7 @@ export async function pipeStream(body, model, write) {
     open = null;
   };
   const onChunk = (j) => {
-    if (j.usage) usage = { input_tokens: j.usage.prompt_tokens || 0, output_tokens: j.usage.completion_tokens || 0 };
+    if (j.usage) usage = bridgeUsage(j.usage);
     const c = j.choices?.[0];
     if (!c) return;
     const d = c.delta || {};

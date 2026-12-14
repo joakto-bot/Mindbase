@@ -55,7 +55,10 @@ const keyOf = (type, input = {}) => {
 
 export function WorkbenchProvider({ children }) {
   const { state, toast, saveSettings, dispatch } = useStore();
-  const [projectId, setProjectId] = useState(() => new URLSearchParams(location.hash.slice(1)).get('p') || localStorage.getItem('mb-project') || null);
+  const [projectId, setProjectId] = useState(() => (new URLSearchParams(location.hash.slice(1)).get('p') ?? localStorage.getItem('mb-project')) || null);
+  useEffect(() => {
+    if (window.mbDesktop) history.replaceState(history.state, '', '#p=' + encodeURIComponent(projectId || ''));
+  }, [projectId]);
   const [project, setProject] = useState(null);
   const [layout, setLayoutState] = useState(() => loadJSON('mb-layout', DEFAULT_LAYOUT));
   const [tabs, setTabsState] = useState([]);
@@ -156,83 +159,238 @@ export function WorkbenchProvider({ children }) {
   const revealView = useCallback((view) => setLayout({ view, sidebar: true }), [setLayout]);
   const togglePanel = useCallback((tab) => setLayout((l) => (tab && l.panelTab !== tab ? { panel: true, panelTab: tab } : { panel: !l.panel, panelTab: tab || l.panelTab })), [setLayout]);
 
-  // ---------- tabs ----------
+  // ---------- tabs and editor groups ----------
+  // `tabs` holds every open tab; `grid.tree` places their ids in editor groups (see groups.js);
+  // `grid.focused` is the group that commands and new editors go to. `active` = its active tab.
   const tabsKey = `mb-tabs:${projectId || 'none'}`;
   useEffect(() => {
-    // restore the tabs of this project
+    // restore the tabs and the group layout of this project
     const saved = loadArr(tabsKey);
-    setTabs(saved.length ? saved.map((t) => ({ ...t, dirty: false })) : [{ id: 'welcome', type: 'welcome', input: {}, ...EDITOR_META.welcome() }]);
-    setActive(localStorage.getItem(`${tabsKey}:active`) || saved[0]?.id || 'welcome');
+    const list = saved.length ? saved.map((t) => ({ ...t, dirty: false })) : [{ id: 'welcome', type: 'welcome', input: {}, ...EDITOR_META.welcome() }];
+    setTabs(list);
+    let g = null;
+    try {
+      g = JSON.parse(localStorage.getItem(`${tabsKey}:grid`) || 'null');
+    } catch {
+      g = null;
+    }
+    const ids = list.map((t) => t.id);
+    let tree;
+    if (g && validTree(g.tree)) tree = reconcile(g.tree, ids, g.focused);
+    else {
+      const act = localStorage.getItem(`${tabsKey}:active`);
+      tree = makeGroup(ids, ids.includes(act) ? act : ids[0] || null);
+    }
+    setGrid({ tree, focused: findGroup(tree, g?.focused) ? g.focused : groupsOf(tree)[0].id });
     restored.current = true;
-  }, [tabsKey]);
+  }, [tabsKey, setTabs, setGrid]);
   useEffect(() => {
     if (!restored.current) return;
     localStorage.setItem(tabsKey, JSON.stringify(tabs.filter((t) => !t.transient).map(({ dirty, ...t }) => t)));
-    if (active) localStorage.setItem(`${tabsKey}:active`, active);
-  }, [tabs, active, tabsKey]);
+    const keep = new Set(tabs.filter((t) => !t.transient).map((t) => t.id));
+    localStorage.setItem(`${tabsKey}:grid`, JSON.stringify({ tree: reconcile(grid.tree, [...keep], grid.focused), focused: grid.focused }));
+  }, [tabs, grid, tabsKey]);
 
-  const openEditor = useCallback((type, input = {}, opts = {}) => {
-    const id = opts.id || keyOf(type, input);
-    const meta = (EDITOR_META[type] || (() => ({ title: type, icon: 'file' })))(input);
-    setTabs((list) => {
-      const i = list.findIndex((t) => t.id === id);
-      if (i >= 0) {
-        const next = list.slice();
-        next[i] = { ...next[i], input: { ...next[i].input, ...input }, preview: opts.preview ? next[i].preview : false };
-        return next;
-      }
-      const tab = { id, type, input, title: opts.title || meta.title, icon: opts.icon || meta.icon, preview: !!opts.preview };
-      // a preview tab replaces the previous preview tab, like single-click in VS Code's explorer
-      const pv = opts.preview ? list.findIndex((t) => t.preview && !t.dirty) : -1;
-      if (pv >= 0) {
-        const next = list.slice();
-        next[pv] = tab;
-        return next;
-      }
-      const at = list.findIndex((t) => t.id === active);
-      const next = list.slice();
-      next.splice(at >= 0 ? at + 1 : next.length, 0, tab);
-      return next;
-    });
-    setActive(id);
-    return id;
-  }, [active]);
+  const focusedGroup = findGroup(grid.tree, grid.focused) || groupsOf(grid.tree)[0];
+  const active = focusedGroup?.active || null;
+  const groups = groupsOf(grid.tree);
+  const visibleTabs = useMemo(() => new Set(groups.map((g) => g.active).filter(Boolean)), [grid.tree]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const updateTab = useCallback((id, patch) => setTabs((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t))), []);
-  const pinTab = useCallback((id) => updateTab(id, { preview: false }), [updateTab]);
-  const moveTab = useCallback((from, to) => {
-    setTabs((list) => {
-      const i = list.findIndex((t) => t.id === from);
-      const j = list.findIndex((t) => t.id === to);
-      if (i < 0 || j < 0 || i === j) return list;
-      const next = list.slice();
-      const [x] = next.splice(i, 1);
-      next.splice(j, 0, x);
-      return next;
-    });
-  }, []);
-
-  const closeEditor = useCallback(
-    (id, { force } = {}) => {
-      const tab = tabs.find((t) => t.id === id);
-      if (!tab) return;
-      if (tab.dirty && !force && !window.confirm(`Do you want to close ${tab.title} without saving?\n\nYour changes will be lost.`)) return;
-      editorApis.current.delete(id);
-      setTabs((list) => {
-        const i = list.findIndex((t) => t.id === id);
-        const next = list.filter((t) => t.id !== id);
-        if (active === id) setActive(next[Math.min(i, next.length - 1)]?.id || null);
-        return next;
-      });
-    },
-    [tabs, active],
+  const focusGroup = useCallback((id) => setGrid((g) => (findGroup(g.tree, id) && g.focused !== id ? { ...g, focused: id } : g)), [setGrid]);
+  const setActive = useCallback(
+    (id) =>
+      setGrid((g) => {
+        const grp = groupOfTab(g.tree, id);
+        if (!grp) return g;
+        return { tree: mapGroups(g.tree, (x) => (x.id === grp.id ? { ...x, active: id } : x)), focused: grp.id };
+      }),
+    [setGrid],
   );
+
+  // opts: { preview, title, icon, id, group: groupId, side: 'left'|'right'|'up'|'down' (new group next to `group` or the focused one) }
+  const openEditor = useCallback(
+    (type, input = {}, opts = {}) => {
+      const id = opts.id || keyOf(type, input);
+      const meta = (EDITOR_META[type] || (() => ({ title: type, icon: 'file' })))(input);
+      const list = tabsRef.current;
+      const { tree, focused } = gridRef.current;
+      const i = list.findIndex((t) => t.id === id);
+      const existing = groupOfTab(tree, id);
+      let nextTabs = list;
+      let t = tree;
+      if (i >= 0) {
+        nextTabs = list.slice();
+        nextTabs[i] = { ...list[i], input: { ...list[i].input, ...input }, preview: opts.preview ? list[i].preview : false };
+      }
+      // already open and no placement asked: just reveal it where it is
+      if (existing && !opts.group && !opts.side) {
+        setTabs(nextTabs);
+        setGrid({ tree: mapGroups(t, (x) => (x.id === existing.id ? { ...x, active: id } : x)), focused: existing.id });
+        return id;
+      }
+      let target = opts.group && findGroup(t, opts.group) ? opts.group : findGroup(t, focused) ? focused : groupsOf(t)[0].id;
+      if (opts.side) {
+        const ng = makeGroup();
+        t = splitAt(t, target, opts.side, ng);
+        target = ng.id;
+      }
+      if (existing) {
+        if (existing.id === target) {
+          setTabs(nextTabs);
+          setGrid({ tree: mapGroups(t, (x) => (x.id === target ? { ...x, active: id } : x)), focused: target });
+          return id;
+        }
+        t = removeTab(t, id).tree;
+      }
+      if (i < 0) {
+        const tab = { id, type, input, title: opts.title || meta.title, icon: opts.icon || meta.icon, preview: !!opts.preview };
+        // a preview tab replaces the previous preview tab of the group, like single-click in VS Code's explorer
+        const g = findGroup(t, target);
+        const pv = opts.preview ? g.tabs.find((x) => nextTabs.find((y) => y.id === x && y.preview && !y.dirty)) : null;
+        if (pv) {
+          editorApis.current.delete(pv);
+          nextTabs = nextTabs.filter((y) => y.id !== pv);
+          const at = g.tabs.indexOf(pv);
+          t = mapGroups(t, (x) => (x.id === target ? { ...x, tabs: x.tabs.filter((y) => y !== pv), active: x.active === pv ? null : x.active } : x));
+          t = addTab(t, target, id, at);
+        } else t = addTab(t, target, id);
+        nextTabs = [...nextTabs, tab];
+      } else t = addTab(t, target, id);
+      setTabs(nextTabs);
+      setGrid({ tree: t, focused: target });
+      return id;
+    },
+    [setTabs, setGrid],
+  );
+
+  const updateTab = useCallback((id, patch) => setTabs((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t))), [setTabs]);
+  const pinTab = useCallback((id) => updateTab(id, { preview: false }), [updateTab]);
+  // Drop tab `from` before tab `to`; works across groups.
+  const moveTab = useCallback(
+    (from, to) => {
+      if (from === to) return;
+      const { tree } = gridRef.current;
+      const dest = groupOfTab(tree, to);
+      if (!dest || !groupOfTab(tree, from)) return;
+      let t = removeTab(tree, from).tree;
+      const d = findGroup(t, dest.id) || groupOfTab(t, to);
+      t = addTab(t, d.id, from, d.tabs.indexOf(to));
+      setGrid({ tree: t, focused: d.id });
+    },
+    [setGrid],
+  );
+  // Move a tab into a group (zone 'center') or into a new group split off on a side of it.
+  const dropTab = useCallback(
+    (tabId, groupId, zone = 'center') => {
+      const { tree } = gridRef.current;
+      const src = groupOfTab(tree, tabId);
+      if (!src || !findGroup(tree, groupId)) return;
+      if (zone === 'center') {
+        if (src.id === groupId) return;
+        let t = removeTab(tree, tabId).tree;
+        t = addTab(t, groupId, tabId);
+        return setGrid({ tree: t, focused: groupId });
+      }
+      if (src.id === groupId && src.tabs.length === 1) return;
+      const ng = makeGroup();
+      let t = splitAt(tree, groupId, zone, ng);
+      t = removeTab(t, tabId).tree;
+      t = addTab(t, ng.id, tabId);
+      setGrid({ tree: t, focused: ng.id });
+    },
+    [setGrid],
+  );
+  // Split the focused (or given) group: its active tab moves to the new group; a lone tab leaves an empty group to fill.
+  const splitEditor = useCallback(
+    (side = 'right', groupId) => {
+      const { tree, focused } = gridRef.current;
+      const g = findGroup(tree, groupId || focused) || groupsOf(tree)[0];
+      const ng = makeGroup();
+      let t = splitAt(tree, g.id, side, ng);
+      if (g.active && g.tabs.length > 1) {
+        t = removeTab(t, g.active).tree;
+        t = addTab(t, ng.id, g.active);
+      }
+      setGrid({ tree: t, focused: ng.id });
+      return ng.id;
+    },
+    [setGrid],
+  );
+  const resizeSplit = useCallback((splitId, sizes) => setGrid((g) => ({ ...g, tree: setSizes(g.tree, splitId, sizes) })), [setGrid]);
+
+  const closeTabs = useCallback(
+    (ids, { force } = {}) => {
+      const list = tabsRef.current;
+      const closing = list.filter((t) => ids.includes(t.id));
+      if (!closing.length) return false;
+      const dirty = closing.filter((t) => t.dirty);
+      if (!force && dirty.length) {
+        const msg = dirty.length === 1 && closing.length === 1 ? `Do you want to close ${dirty[0].title} without saving?\n\nYour changes will be lost.` : 'Some editors have unsaved changes. Close them anyway?';
+        if (!window.confirm(msg)) return false;
+      }
+      const { tree, focused } = gridRef.current;
+      const order = groupsOf(tree).map((g) => g.id);
+      let t = tree;
+      for (const tab of closing) {
+        editorApis.current.delete(tab.id);
+        t = removeTab(t, tab.id).tree;
+      }
+      setTabs(list.filter((t2) => !ids.includes(t2.id)));
+      const left = groupsOf(t).map((g) => g.id);
+      let f = focused;
+      if (!left.includes(f)) f = left[Math.max(0, Math.min(order.indexOf(focused) - 1, left.length - 1))] || left[0];
+      setGrid({ tree: t, focused: f });
+      return true;
+    },
+    [setTabs, setGrid],
+  );
+  const closeEditor = useCallback((id, opts) => closeTabs([id], opts), [closeTabs]);
   const closeAll = useCallback(() => {
-    if (tabs.some((t) => t.dirty) && !window.confirm('Some editors have unsaved changes. Close them anyway?')) return;
-    editorApis.current.clear();
-    setTabs([]);
-    setActive(null);
-  }, [tabs]);
+    if (!closeTabs(tabsRef.current.map((t) => t.id))) return;
+    const g = makeGroup();
+    setGrid({ tree: g, focused: g.id });
+  }, [closeTabs, setGrid]);
+  // Close a whole group with its tabs (the last group only empties).
+  const closeGroup = useCallback(
+    (groupId) => {
+      const { tree } = gridRef.current;
+      const g = findGroup(tree, groupId);
+      if (!g) return;
+      if (g.tabs.length && !closeTabs(g.tabs)) return;
+      const cur = gridRef.current;
+      if (!findGroup(cur.tree, groupId) || groupsOf(cur.tree).length < 2) return;
+      const order = groupsOf(cur.tree).map((x) => x.id);
+      const t = mapGroups(cur.tree, (x) => (x.id === groupId ? null : x));
+      const left = groupsOf(t).map((x) => x.id);
+      setGrid({ tree: t, focused: cur.focused === groupId ? left[Math.max(0, order.indexOf(groupId) - 1)] || left[0] : cur.focused });
+    },
+    [closeTabs, setGrid],
+  );
+  // Put every tab back into one group.
+  const joinAllGroups = useCallback(() => {
+    const { tree } = gridRef.current;
+    const all = groupsOf(tree);
+    const ids = all.flatMap((g) => g.tabs);
+    const g = makeGroup(ids, active || ids[0] || null);
+    setGrid({ tree: g, focused: g.id });
+  }, [setGrid, active]);
+  // focusGroupAt(n): the n-th group (0-based) in reading order; focusGroupBy(+1 / -1): next / previous.
+  const focusGroupAt = useCallback(
+    (n) => {
+      const g = groupsOf(gridRef.current.tree)[n];
+      if (g) focusGroup(g.id);
+      return !!g;
+    },
+    [focusGroup],
+  );
+  const focusGroupBy = useCallback(
+    (d) => {
+      const all = groupsOf(gridRef.current.tree);
+      const i = all.findIndex((x) => x.id === gridRef.current.focused);
+      focusGroup(all[(i + d + all.length) % all.length].id);
+    },
+    [focusGroup],
+  );
 
   const editorForFile = useCallback(
     (path) => contrib.editors.find((e) => e.filePatterns.some((g) => globToRe(g).test(baseName(path)) || globToRe(g).test(path))),
@@ -399,6 +557,19 @@ export function WorkbenchProvider({ children }) {
     updateTab,
     pinTab,
     moveTab,
+    grid,
+    groups,
+    focusedGroup,
+    visibleTabs,
+    focusGroup,
+    focusGroupAt,
+    focusGroupBy,
+    dropTab,
+    splitEditor,
+    resizeSplit,
+    closeTabs,
+    closeGroup,
+    joinAllGroups,
     editorApis,
     quick,
     setQuick,

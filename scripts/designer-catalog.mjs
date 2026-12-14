@@ -41,6 +41,8 @@ export function catalogMarkdown(R) {
   out.push('1. Match the **layout** to what the page must do: one action (`coming-soon`, `link-in-bio`, `bizcard`), sell a product (`saas`, `classic`, `shop`), show work (`portfolio`, `pinboard`, `bento`), be read (`article`, `book`, `docs`, `newspaper`), or feel like an app (`dashboard`, `desktop`, `browser`).');
   out.push('2. Match the **style** to the audience and mood. Search tags below for the industry (`fit`) and the feeling (`tags`). Prefer a recommended style of the layout when nothing else decides.');
   out.push('3. The level says how much design there is. Do not pick level 5 for a law firm or level 1 for a luxury brand unless asked.');
+  out.push(`4. Styles marked **AI look** (${S.filter((x) => x.ai).map((x) => `\`${x.id}\``).join(', ')}) are the looks AI tools now produce by default; the mark says why. Never pick them on \`auto\`. Use one only when the user asks for it or the brand clearly calls for it, and say why.`);
+  out.push('5. When the direction is open, offer three contrasting directions (different levels, light and dark, different type) instead of one safe pick.');
   out.push('');
   out.push('## Layouts');
   out.push('');
@@ -55,7 +57,7 @@ export function catalogMarkdown(R) {
     out.push('');
     out.push('| id | name | tone | best for | mood tags | what it is |');
     out.push('|---|---|---|---|---|---|');
-    for (const s of S.filter((x) => x.level === n)) out.push(`| \`${s.id}\` | ${cell(s.label)} | ${s.dark ? 'dark' : 'light'} | ${cell(s.fit.join(', '))} | ${cell(s.tags.join(', '))} | ${cell(s.note)} |`);
+    for (const s of S.filter((x) => x.level === n)) out.push(`| \`${s.id}\` | ${cell(s.label)} | ${s.dark ? 'dark' : 'light'} | ${cell(s.fit.join(', '))} | ${cell(s.tags.join(', '))} | ${cell(s.note)}${s.ai ? ` **AI look:** ${cell(s.ai)}` : ''} |`);
   }
   out.push('');
   out.push('## Section types');

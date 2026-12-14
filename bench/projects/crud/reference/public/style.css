@@ -1,0 +1,18 @@
+:root { font: 16px/1.45 system-ui, sans-serif; color: #1f2328; background: #f6f5f1; }
+body { margin: 0 auto; max-width: 52rem; padding: 1rem; }
+h1 { margin: 0.5rem 0 0; font-size: 1.6rem; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+#summary { margin: 0.25rem 0 0; color: #57606a; }
+form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+label { display: grid; gap: 0.2rem; font-size: 0.9rem; flex: 1 1 10rem; }
+input { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid #c9c6bd; border-radius: 4px; min-width: 0; }
+button { font: inherit; padding: 0.45rem 0.9rem; border: 0; border-radius: 4px; background: #2d5a3d; color: #fff; cursor: pointer; min-height: 2.5rem; }
+button.quiet { background: transparent; color: #2d5a3d; border: 1px solid #c9c6bd; }
+ul { list-style: none; padding: 0; margin: 0; }
+li { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid #e2dfd6; }
+li.out strong::after { content: ' (out)'; font-weight: normal; color: #9a4d00; }
+.info { display: grid; gap: 0.1rem; }
+.meta, .notes { font-size: 0.9rem; color: #57606a; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.actions input { width: 9rem; }
+#error { color: #a40e26; }

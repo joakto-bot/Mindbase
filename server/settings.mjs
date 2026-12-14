@@ -28,6 +28,10 @@ export const DEFAULTS = {
   'failover.wait': true,
   // Model that routes Auto chats and splits Multi tasks (server/router.mjs). null = the strongest available one.
   'models.orchestrator': null, // { provider, model }
+  // Multi: a lead agent starts sub-agents through the agents MCP server (server/agents-mcp.mjs).
+  // depth 1 = only the lead starts them; 2 = sub-agents can start their own; 3 = one level more.
+  'multi.depth': 1,
+  'multi.maxAgents': 6, // sub-agents of one chat running at the same time
 };
 
 export function getSettings() {

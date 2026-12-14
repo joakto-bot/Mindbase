@@ -7,11 +7,11 @@ const W = loadDesigner();
 const R = W.DesignerRender;
 const CAT = W.DesignerCatalog;
 
-test('catalogue size: at least 35 layouts and twice as many styles', () => {
+test('catalogue size: at least 60 layouts and more styles than layouts', () => {
   const nL = Object.keys(R.LAYOUTS).length;
   const nS = Object.keys(R.PRESETS).length;
-  assert.ok(nL >= 35, `${nL} layouts`);
-  assert.ok(nS >= 2 * nL, `${nS} styles for ${nL} layouts`);
+  assert.ok(nL >= 60, `${nL} layouts`);
+  assert.ok(nS >= nL, `${nS} styles for ${nL} layouts`);
   for (const n of [1, 2, 3, 4, 5]) assert.ok(Object.values(R.PRESETS).some((p) => p.level === n), `a style at level ${n}`);
 });
 

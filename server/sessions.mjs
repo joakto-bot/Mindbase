@@ -2,24 +2,26 @@
 // stream-json process per conversation: the user's own Claude Code with full CLI quality. With another signed-in
 // app (Codex, Gemini CLI, Copilot CLI, Qwen Code) engines.mjs runs one headless process per turn and its events
 // are turned into the same chat items.
+import { DONE_TOKEN, composePrompt, engineOn, projectPrompt } from './session-prompts.mjs';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MemoryStore } from '../memory-engine/store.mjs';
-import { readJson, writeJson, readText, slugify, nowIso } from './util.mjs';
-import { getProject, saveConfig, parsePlan, listProjects, QUICK_ID, MEMORY_FOLDER, RESEARCH_FOLDER, httpError } from './projects.mjs';
+
+import { readJson, writeJson, readText, nowIso } from './util.mjs';
+import { getProject, saveConfig, parsePlan, listProjects, QUICK_ID, httpError } from './projects.mjs';
 import { buildSkillPack, pluginIdsForToggles } from './catalog.mjs';
 import { processEnv, getProvider, listProviders, contextTokens } from './providers.mjs';
 import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
-import { renderModePrompt, skillDirsFor } from './extensions.mjs';
+import { renderModePrompt, skillDirsFor, mcpServersFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
-import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, planParts, validateParts, lanePrompt, splitPrompt, summaryPrompt, MAX_PARTS } from './router.mjs';
+import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, validateParts, lanePrompt, summaryPrompt } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
-import { profileForPrompt } from '../memory-engine/profile.mjs';
+
+import { advance, budgetStatus, pilotPrompt } from './autopilot.mjs';
 import { snapshot } from './checkpoints.mjs';
 import { recordUse, maybeLearn } from './skilllearn.mjs';
 import { recordUsage, turnModels } from './usage.mjs';
@@ -51,17 +53,18 @@ export const accountLimits = () => limitState;
 const broadcastLimits = () => broadcast({ t: 'accountLimits', accountLimits: limitState });
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), '..', 'memory-engine', 'mcp-server.mjs');
-export const engineOn = (p) => (p.config.mcp?.memory ?? p.config.mcp?.pamiec) !== false;
+const AGENTS_MCP = join(dirname(fileURLToPath(import.meta.url)), 'agents-mcp.mjs');
+
 // Under Electron, process.execPath is the app binary: it runs scripts as plain Node only with this flag.
 const NODE_ENV = process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {};
 
-const DONE_TOKEN = '<promise>DONE</promise>';
+export { engineOn };
 // YOLO = bypassPermissions. The CLI still asks the host for a few things even then (writes to .claude/, .git and
 // settings files, leaving plan mode), so in YOLO Mindbase answers every such request itself. Only questions meant
 // for the user (AskUserQuestion) still reach the UI.
 export const YOLO = 'bypassPermissions';
 const ASK_USER = new Set(['AskUserQuestion']);
-const isYolo = (s) => s.options?.permissionMode === YOLO;
+const isYolo = (s) => !(s.loop?.pilot && s.loop.active) && s.options?.permissionMode === YOLO;
 const MAX_RESULT_TEXT = 6000;
 
 const sessionsDir = (p) => join(p.dir, '.mindbase', 'sessions');
@@ -93,8 +96,11 @@ function meta(s) {
     model: s.init?.model || null,
     pick: s.pick || null,
     route: s.options?.route || null, // 'auto' | 'multi' | null: the orchestrator picks the model (router.mjs)
+    contextQuery: s.contextQuery,
+    stickyRoute: s.stickyRoute || null,
     autoPick: s.autoPick || null, // { provider, model, why } of the last Auto turn
-    parent: s.parent || null, // the Multi chat that started this lane
+    parent: s.parent || null, // the Multi chat (or agent) that started this sub-agent
+    depth: s.depth || 0, // 0 = a normal chat or a Multi lead, 1 = its sub-agent, 2 = a sub-agent's sub-agent
     engine: s.engine || null,
     home: s.home || null, // the chat's own { provider, model } while a fallback account answers
     waiting: s.waiting || null, // { until, reason, prompt, turnPrompt } while every account is out of its limit
@@ -198,10 +204,13 @@ function loadOrCreate(projectId, key) {
     sig: null,
     buf: '',
     pending: new Map(),
-    loop: null,
+    loop: stored?.loop?.pilot ? { ...stored.loop, active: false } : null,
     pick: stored?.pick || null,
+    contextQuery: stored?.contextQuery,
+    stickyRoute: stored?.stickyRoute || null,
     autoPick: stored?.autoPick || null,
     parent: stored?.parent || null,
+    depth: stored?.depth || (stored?.parent ? 1 : 0),
     engine: stored?.engine || null, // { kind, id, provider }: the conversation id of a non-Claude engine, for resuming
     engineRun: null,
     home: stored?.home || null,
@@ -226,8 +235,9 @@ function loadOrCreate(projectId, key) {
 }
 
 // Everything that requires a fresh process when it changes.
-function signature(p, opts, pick) {
+function signature(p, opts, pick, agents = false) {
   return JSON.stringify({
+    agents,
     pick: opts.autoPick && pick ? pick : null,
     model: opts.model,
     provider: opts.provider || 'subscription',
@@ -238,67 +248,6 @@ function signature(p, opts, pick) {
     mcp: p.config.mcp,
     extensions: p.config.extensions || [],
   });
-}
-
-// Engines other than Claude Code get no MCP servers: they keep the memory as plain files, plus the brief.
-function memoryRules(p, plain = false) {
-  if (plain && engineOn(p)) {
-    let brief = '';
-    try {
-      const st = new MemoryStore({ projectDir: p.dir });
-      st.sync();
-      brief = st.brief({ budget: p.config.memory?.briefBudget || 1200 }).text;
-      st.close();
-    } catch {
-      // the brief is optional
-    }
-    return `- Project memory is the ${MEMORY_FOLDER}/ folder of .md notes. Each note has frontmatter (title, type: decision | knowledge | problem | idea | resource | session, tags: [..], created, updated, source: ai) and links to others with [[Note title]]. ${MEMORY_FOLDER}/INDEX.md is generated: never edit it.
-- Before a task read the notes relevant to it. After an important decision (with reasoning), a discovery, a solved problem (cause + fix) or a user preference, write a new note file. Do not store what is obvious from the code or git history.
-
-${brief}`;
-  }
-  if (!engineOn(p)) {
-    return `- Project memory is the ${MEMORY_FOLDER}/ folder of .md notes. Each note has frontmatter (title, type: decision | knowledge | problem | idea | resource | session, tags: [..], created, updated) and links to others with [[note title]]; always link to [[PROJECT]] or a goal. ${MEMORY_FOLDER}/INDEX.md is the table of contents: one line per note.
-- At the start of a task read INDEX.md and the notes relevant to it. After an important decision, discovery, solved problem or finished milestone, write or update a note and its INDEX.md line.`;
-  }
-  let brief = '';
-  try {
-    const st = new MemoryStore({ projectDir: p.dir });
-    st.sync();
-    brief = st.brief({ budget: p.config.memory?.briefBudget || 1200 }).text;
-    st.close();
-  } catch (e) {
-    brief = `(could not load the memory brief: ${e.message})`;
-  }
-  return `- You keep the project memory with the MCP tools of the "memory" server (memory_brief, memory_search, memory_read, memory_write, memory_update, memory_supersede, memory_link, memory_list, memory_schema). Notes are .md files in ${MEMORY_FOLDER}/; INDEX.md is generated, never edit it.
-- Before a task: memory_search with words from the task (the brief below is only a start). After an important decision (with reasoning and rejected options), a discovery, a solved problem (cause + fix) or a user preference: memory_write. One note = one topic; link with [[Title]]. When something changed: memory_supersede, do not overwrite. Do not store what is obvious from the code or git history.
-- At the end of a larger piece of work write a note of type session: what was done, what was learned, what is next.
-- The user sees and edits this memory as a mind map: each space is a branch (a "hub" note with part_of [[PROJECT]] names it), and a note with the relation part_of [[Other note]] or part_of [[a goal]] hangs under it. When you write a note, choose its space and give it a part_of relation to the topic it details, so it lands on the right branch. Notes the user added on the map (source: user) are their own thoughts: read them and respect them.
-
-${brief}`;
-}
-
-// USER.md: what Claude knows about the user across all projects (Hermes-style user model).
-function userSection(p, plain = false) {
-  const prof = profileForPrompt(2000);
-  const tools = engineOn(p) && !plain ? 'When you learn a lasting fact about the user (a stated preference, their role, tools, goals), save it with user_profile_update. For earlier conversations use session_search.' : '';
-  if (!prof && !tools) return '';
-  return `\n\nAbout the user (USER.md, shared by all projects; the user can edit it):\n${prof || '(nothing yet)'}${tools ? `\n- ${tools}` : ''}`;
-}
-
-function projectPrompt(p, plain = false) {
-  if (p.kind === 'quick') {
-    return `You are chatting with the user in Mindbase Quick Chat (a desktop AI workbench). This chat belongs to no project. Reply in the language the user writes in.${userSection(p, plain)} Answer directly and conversationally; use tools only when they help (for example web search, or a file the user asks for). Files you create go to the working folder ${p.dir} unless the user names another place.${engineOn(p) ? `
-${memoryRules(p, plain).replace(/project memory/g, 'personal memory')}` : ''}`;
-  }
-  const bm = p.config.mcp?.basicMemory
-    ? `\n- You also have the basic-memory MCP server (project "mindbase-${p.slug}") pointing at ${MEMORY_FOLDER}/: use it to search and write notes.`
-    : '';
-  return `You are working on the project "${p.name}" in Mindbase (a desktop AI workbench). Reply in the language the user writes in.${userSection(p, plain)}
-- PROJECT.md in the root holds the main goal, context, goals (a "- [ ]" list with subtasks indented by 2 spaces), tasks and a log. Read it at the start of work. Keep statuses current: [ ] todo, [~] in progress, [x] done, [!] blocked. Do not rename the headings.
-${memoryRules(p, plain)}
-- Save research reports in ${RESEARCH_FOLDER}/.
-- After finishing a larger piece of work add one line to "## Log" in PROJECT.md: "- YYYY-MM-DD: what was done".${bm}`;
 }
 
 async function spawnProcess(s) {
@@ -323,6 +272,7 @@ async function spawnProcess(s) {
   s.claudeDir = dir;
   // Auto-pick replaces the project's plugin and skill set with the one chosen for the task.
   const auto = o.autoPick && s.pick;
+  const agents = agentsAllowed(s);
   const enabled = {};
   for (const id of pluginIdsForToggles()) enabled[id] = auto ? s.pick.plugins.includes(id) : !!p.config.plugins[id];
   const args = [
@@ -335,7 +285,7 @@ async function spawnProcess(s) {
     '--model', model,
     '--permission-mode', o.permissionMode || 'acceptEdits',
     '--settings', JSON.stringify({ enabledPlugins: enabled }),
-    '--append-system-prompt', projectPrompt(p),
+    '--append-system-prompt', projectPrompt(p, false, s.contextQuery) + (agents ? agentsPrompt(s) : ''),
   ];
   if (o.effort) args.push('--effort', o.effort);
   const pack = buildSkillPack(p.dir, auto ? s.pick.skills : p.config.skills, skillDirsFor(p));
@@ -343,13 +293,24 @@ async function spawnProcess(s) {
   const servers = {};
   if (engineOn(p)) servers.memory = { command: process.execPath, args: ['--no-warnings', ENGINE, '--project', p.dir], env: { ...NODE_ENV, MINDBASE_SESSION: s.key } };
   if (p.config.mcp?.basicMemory) servers['basic-memory'] = { command: 'basic-memory', args: ['mcp', '--project', `mindbase-${p.slug}`] };
+  // extension MCP servers (Node scripts) run like the memory engine, and can call back into Mindbase
+  const allow = servers.memory ? ['mcp__memory'] : [];
+  for (const x of mcpServersFor(p)) {
+    if (servers[x.name]) continue;
+    servers[x.name] = { command: process.execPath, args: ['--no-warnings', x.script, '--project', p.dir], env: { ...NODE_ENV, MINDBASE_SESSION: s.key, MINDBASE_URL: process.env.MINDBASE_URL || '' } };
+    if (x.autoAllow) allow.push(`mcp__${x.name}`);
+  }
+  if (agents) {
+    servers.agents = { command: process.execPath, args: ['--no-warnings', AGENTS_MCP], env: { ...NODE_ENV, MINDBASE_URL: process.env.MINDBASE_URL || '', MINDBASE_AGENT_TOKEN: agentToken(s) } };
+    allow.push('mcp__agents');
+  }
   if (Object.keys(servers).length) args.push('--mcp-config', JSON.stringify({ mcpServers: servers }));
-  if (servers.memory) args.push('--allowedTools', 'mcp__memory');
+  if (allow.length) args.push('--allowedTools', allow.join(','));
   if (s.claudeSessionId) args.push('--resume', s.claudeSessionId);
 
   const proc = spawn('claude', args, { cwd: p.dir, windowsHide: true, env });
   s.proc = proc;
-  s.sig = signature(p, o, s.pick);
+  s.sig = signature(p, o, s.pick, agents);
   s.buf = '';
   s.init = null;
   s.usage.costBase = (s.usage.costBase || 0) + (s.usage.procCost || 0);
@@ -467,6 +428,7 @@ function handleEvent(s, ev) {
       }
       for (const b of blocks) {
         if (b.type !== 'tool_use') continue;
+        if (!ev.parent_tool_use_id) observePilotTool(s, b.name, b.input);
         const i = b.input || {};
         (s.turnSteps ||= []).push(`${b.name}: ${String(i.command || i.file_path || i.path || i.pattern || i.url || i.query || i.skill || i.description || '').replace(/\s+/g, ' ').slice(0, 140)}`);
         if (b.name === 'Skill' && (i.skill || i.name || i.command)) (s.turnSkills ||= []).push(String(i.skill || i.name || i.command));
@@ -529,13 +491,40 @@ function handleEvent(s, ev) {
   }
 }
 
+function routeOutcome(s, failed) {
+  if (s.options.route !== 'auto') return;
+  return { model: s.options.model, outcome: failed ? 'error' : 'ok', reason: s.autoPick?.why };
+}
+
+function observePilotTool(s, name, input) {
+  if (!s.loop?.pilot || !s.loop.active) return;
+  const signature = JSON.stringify([name, input]);
+  s.toolRepeats = s.lastPilotTool === signature ? s.toolRepeats + 1 : 1;
+  s.lastPilotTool = signature;
+  if (s.toolRepeats === 3) {
+    addItem(s, {kind:'note', tone:'warn', text:'Autopilot paused ? three identical tool calls. Inspect before resuming.'});
+    interrupt(s.projectId, s.key);
+    persistIndex(getProject(s.projectId));
+  }
+}
+
 function onResult(s, ev) {
   s.usage.procCost = ev.total_cost_usd || s.usage.procCost || 0;
   s.usage.costUsd = (s.usage.costBase || 0) + s.usage.procCost;
   s.usage.turns += 1;
   s.usage.outputTokens += ev.usage?.output_tokens || 0;
+  if (s.loop?.pilot && s.loop.active) {
+    const run = s.loop;
+    run.turns = (run.turns ?? run.iter - 1) + 1;
+    const rows = Object.values(ev.engineUsage ? { engine: ev.engineUsage } : turnModels(ev.modelUsage, s.modelSnap));
+    for (const row of rows) {
+      run.tokens = (run.tokens || 0) + (row.in || 0) + (row.out || 0) + (row.cacheRead || 0) + (row.cacheWrite || 0);
+      run.usd = (run.usd || 0) + (row.cost || 0);
+    }
+    if (run.tokenLimit && !rows.some(row => row.in || row.out || row.cacheRead || row.cacheWrite) || run.usdLimit && !Object.values(ev.modelUsage || {}).some(m => Number.isFinite(m.costUSD))) run.unmetered = true;
+  }
   if (ev.modelUsage) {
-    recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: s.providerKind, models: turnModels(ev.modelUsage, s.modelSnap) });
+    recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: s.providerKind, route: routeOutcome(s, ev.is_error), models: turnModels(ev.modelUsage, s.modelSnap) });
     s.modelSnap = ev.modelUsage;
   }
   addItem(s, {
@@ -573,6 +562,9 @@ function onResult(s, ev) {
 
   if (s.handoff) {
     handoffPlan(s);
+  } else if (s.loop?.pilot && s.loop.active) {
+    continuePilot(s, ev.is_error || text.trim().endsWith('[BLOCKED]'));
+    return;
   } else if (s.queue.length) {
     const next = s.queue.shift();
     sendRaw(s, next.text);
@@ -618,7 +610,7 @@ function maybeCapture(s, assistantText, ev) {
   const info = { userText: s.lastUserText || '', assistantText, tools: s.turnTools || [] };
   s.turnTools = [];
   if (ev.is_error || !engineOn(p) || !shouldCapture(info)) return;
-  captureTurn(p, { ...info, session: s.key })
+  captureTurn(p, { ...info, session: s.key, codex: s.providerKind === 'codex' ? entryOf(s.options) : null })
     .then((r) => {
       if (!r) return;
       const parts = [r.notes.length ? `${r.notes.length} note${r.notes.length > 1 ? 's' : ''} (${r.notes.join('; ')})` : '', r.user ? `${r.user} fact${r.user > 1 ? 's' : ''} about you in USER.md` : ''].filter(Boolean);
@@ -816,6 +808,7 @@ async function sendRaw(s, text, { retry = false } = {}) {
     s.turnPrompt = String(text);
   }
   s.turnTools = [];
+  s.lastPilotTool = null;
   s.turnSteps = [];
   s.turnSkills = [];
   s.turnLimited = null;
@@ -843,7 +836,7 @@ async function sendRaw(s, text, { retry = false } = {}) {
       s.proc.kill();
       s.proc = null;
     }
-  } else if (!s.proc || s.sig !== signature(p, s.options, s.pick)) {
+  } else if (!s.proc || s.sig !== signature(p, s.options, s.pick, agentsAllowed(s))) {
     if (s.proc) {
       s.killedOnPurpose = true;
       s.proc.kill();
@@ -862,6 +855,11 @@ async function sendRaw(s, text, { retry = false } = {}) {
   // checkpoint of the project files before Claude can change them (not in plan mode, not in Quick Chat)
   if (s.options.permissionMode !== 'plan' && p.kind !== 'quick' && getSettings()['checkpoints.enabled'] !== false) {
     const cp = await snapshot(p, s.title || 'turn');
+    if (s.loop?.pilot && s.loop.active) {
+      if (!cp) return pausePilot(s, 'Checkpoint failed');
+      s.loop.base ||= cp.commit;
+      persistIndex(p);
+    }
     if (cp && cp.commit !== s.lastCheckpoint) {
       s.lastCheckpoint = cp.commit;
       addItem(s, { kind: 'checkpoint', commit: cp.commit, changed: cp.changed });
@@ -943,7 +941,7 @@ async function startEngineTurn(s, text, prov) {
   let prompt = text;
   if (!resumeId) {
     const history = transferHistory(s, prov);
-    prompt = `${projectPrompt(p, true)}\n\n${history ? `Earlier in this conversation:\n${history}\n\n` : ''}---\n\n${text}`;
+    prompt = `${projectPrompt(p, true, s.contextQuery)}\n\n${history ? `Earlier in this conversation:\n${history}\n\n` : ''}---\n\n${text}`;
   } else {
     const gap = missedTurns(s, holderOf(prov));
     if (gap) prompt = `Meanwhile this conversation continued on another AI app:\n${gap}\n\n---\n\n${text}`;
@@ -970,6 +968,7 @@ async function startEngineTurn(s, text, prov) {
       case 'tool': {
         const i = e.input || {};
         (s.turnTools ||= []).push(e.name);
+        observePilotTool(s, e.name, e.input);
         (s.turnSteps ||= []).push(`${e.name}: ${String(i.command || i.file_path || i.path || i.query || '').replace(/\s+/g, ' ').slice(0, 140)}`);
         addItem(s, { kind: 'assistant', msgId: randomUUID(), parent: null, blocks: [{ type: 'tool_use', id: e.id, name: e.name, input: i }] });
         break;
@@ -984,10 +983,10 @@ async function startEngineTurn(s, text, prov) {
         s.engineRun = null;
         const u = e.usage || {};
         s.context = (u.in || 0) + (u.cacheRead || 0);
-        if (u.in || u.out || u.cacheRead) recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: kind, models: { [e.model || kind]: { in: u.in || 0, out: u.out || 0, cacheRead: u.cacheRead || 0, cacheWrite: 0, cost: 0 } } });
+        if (u.in || u.out || u.cacheRead) recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: kind, route: routeOutcome(s, e.isError), models: { [e.model || kind]: { in: u.in || 0, out: u.out || 0, cacheRead: u.cacheRead || 0, cacheWrite: 0, cost: 0 } } });
         if (e.isError && e.error) addItem(s, { kind: 'note', tone: e.error === 'Interrupted' ? 'warn' : 'error', text: `${ACCOUNTS[kind].app}: ${e.error}` });
         setTimeout(() => turnEndHook(s.projectId), 0);
-        onResult(s, { subtype: e.isError ? 'error_during_execution' : 'success', is_error: !!e.isError, result: e.error || '', duration_ms: e.durationMs, num_turns: 1, total_cost_usd: 0, usage: { output_tokens: u.out || 0 }, errors: null });
+        onResult(s, { engineUsage: u, subtype: e.isError ? 'error_during_execution' : 'success', is_error: !!e.isError, result: e.error || '', duration_ms: e.durationMs, num_turns: 1, total_cost_usd: 0, usage: { output_tokens: u.out || 0 }, errors: null });
         break;
       }
       default:
@@ -1005,27 +1004,12 @@ async function startEngineTurn(s, text, prov) {
   }
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
-// Turn a chat-box submission (text + mode + mode options) into the prompt Claude receives.
-function composePrompt(mode, text, mo = {}) {
-  switch (mode) {
-    case 'loop':
-      return `[Mode: Loop, iteration 1/${mo.max}]\nGoal: ${mo.goal}\nDone when: ${mo.doneWhen}\n${text ? `Extra guidance: ${text}\n` : ''}Work on your own, step by step. At the end of each iteration say briefly what was done and what is next. When the done condition is met and VERIFIED (tests, a run, a screenshot), write exactly ${DONE_TOKEN}. Do not write it earlier.`;
-    case 'research': {
-      const n = { quick: 3, standard: 5, deep: 8 }[mo.depth] || 5;
-      return `[Mode: Deep research, depth: ${mo.depth || 'standard'}]\nTopic: ${text}\n1. Write ${n} research questions that together cover the topic.\n2. Launch ${n} subagents in parallel (the Agent tool, all in one message); each researches one question with WebSearch and WebFetch and returns facts with sources and dates.\n3. Compare the results, explain contradictions, judge source reliability and freshness.\n4. Save the report to ${RESEARCH_FOLDER}/${today()}-${slugify(text).slice(0, 40)}.md (frontmatter: title, type: research, created, tags; sections: Findings, Details, Sources with links).\n5. Reply with a short summary and the report path.\nIf a deep-research skill is available, use it.`;
-    }
-    default:
-      return text;
-  }
-}
-
 // Public: send a message from the UI. Creates the session when key is missing.
 export function send(projectId, key, body) {
   const s = loadOrCreate(projectId, key);
   const mode = body.mode || 'chat';
-  const text = String(body.text || '').trim();
+  if (s.loop?.pilot && ['running', 'permission', 'waiting'].includes(s.status)) throw httpError(409, 'Stop Autopilot before sending a new message.');
+  let text = String(body.text || '').trim();
   const mo = body.modeOptions || {};
   if (mode === 'loop' && !String(mo.goal || '').trim()) throw httpError(400, 'A loop needs a goal');
   const multi = mode === 'chat' && (body.options && 'route' in body.options ? body.options.route : s.options.route) === 'multi';
@@ -1036,6 +1020,15 @@ export function send(projectId, key, body) {
     s.queue.push({ id: it.id, text });
     emitMeta(s);
     return meta(s);
+  }
+  if (mode === 'autopilot') {
+    const p = getProject(projectId);
+    for (const [field, min, max] of [['minutes',1,1440], ['max',3,6], ['tokenLimit',0,1e9], ['usdLimit',0,1e6]]) {
+      const n = Number(mo[field] ?? min);
+      if (!Number.isFinite(n) || n < min || n > max || (field !== 'usdLimit' && !Number.isInteger(n))) throw httpError(400, 'Invalid budget: ' + field);
+    }
+    if (p.kind === 'quick' || !mo.checks || getSettings()['checkpoints.enabled'] === false) throw httpError(400, 'Autopilot requires a project, npm checks and checkpoints.');
+    if (new Set((p.config.models || []).map(m => m.model)).size < 2) throw httpError(400, 'Configure two distinct project models for independent review.');
   }
   if (body.options) {
     // a model the user picked replaces the one a fallback switch was going back to
@@ -1048,13 +1041,15 @@ export function send(projectId, key, body) {
     s.options.permissionMode = getProject(projectId).config.defaults.permissionMode || 'acceptEdits';
   }
   if (s.title === 'New chat' || s.title === 'Nowa rozmowa') s.title = (mode === 'loop' ? mo.goal : text || 'Multi: PROJECT.md tasks').replace(/\s+/g, ' ').slice(0, 70);
-  if (multi) {
-    addItem(s, { kind: 'user', text: text || 'Work on the open tasks from PROJECT.md.', mode: 'chat' });
-    planMulti(s, text).catch(() => {});
+  // Multi is a normal agent turn: the lead works on the task and starts sub-agents with the agents MCP tools
+  if (multi && !text) text = 'Work on the open tasks from PROJECT.md (the [ ] items). Split independent ones between sub-agents.';
+  if (mode === 'autopilot') {
+    s.options.permissionMode = 'default';
+    s.loop = { pilot: true, active: true, phase: 'spec', goal: text, target: String(mo.target || '').trim(), supervised: mo.supervised === true,
+      minutes: Number(mo.minutes || 60), tokenLimit: Number(mo.tokenLimit || 0), usdLimit: Number(mo.usdLimit || 0),
+      tokens: 0, usd: 0, iter: 1, max: Number(mo.max || 6), fixes: 0, started: Date.now() };
     persistIndex(getProject(projectId));
-    return meta(s);
-  }
-  if (mode === 'loop') {
+  } else if (mode === 'loop') {
     s.loop = { active: true, goal: String(mo.goal).trim(), doneWhen: String(mo.doneWhen || 'the goal is reached and verified').trim(), max: Math.min(Math.max(Number(mo.max) || 10, 1), 100), iter: 1 };
   } else s.loop = null;
   let prompt;
@@ -1065,7 +1060,8 @@ export function send(projectId, key, body) {
     prompt = r.prompt;
     if (r.permissionMode) s.options.permissionMode = r.permissionMode;
     if (r.model) s.options.model = r.model;
-  } else prompt = composePrompt(mode, text, mo);
+  } else if (mode === 'autopilot') prompt = pilotPrompt(s.loop);
+  else prompt = composePrompt(mode, text, mo);
   addItem(s, { kind: 'user', text: mode === 'chat' || mode === 'plan' ? text : prompt, mode, shown: text });
   startTurn(s, prompt, mode === 'loop' ? `${mo.goal}\n${mo.doneWhen || ''}\n${text}` : text, !!body.repick);
   persistIndex(getProject(projectId));
@@ -1075,8 +1071,10 @@ export function send(projectId, key, body) {
 // Auto routing runs before every turn of an Auto chat. Auto-pick of skills runs once per conversation (or on
 // request), before the first turn that needs it.
 async function startTurn(s, prompt, task, repick) {
+  if (!s.contextQuery || repick || s.loop?.pilot) s.contextQuery = String(task || '').slice(0, 500);
   let engine = false;
-  if (s.options.route === 'auto') await autoRoute(s, task).catch(() => {});
+  if (s.options.route === 'auto') await autoRoute(s, task, repick).catch(() => {});
+  else if (s.options.route === 'multi' && !s.parent) leadRoute(s);
   try {
     engine = isEngineKind(getProvider(s.options.provider).kind);
   } catch {
@@ -1101,7 +1099,7 @@ async function startTurn(s, prompt, task, repick) {
 }
 
 // Auto: the orchestrator picks one of the project's models for this message. A failure keeps the current model.
-async function autoRoute(s, task) {
+async function autoRoute(s, task, repick) {
   const p = getProject(s.projectId);
   const models = p.config.models || [];
   // the user picked a model for this one message from the "Auto →" line
@@ -1113,6 +1111,12 @@ async function autoRoute(s, task) {
     addItem(s, { kind: 'note', tone: 'info', route: once.pick, text: `Auto → ${modelLabel(once.pick, listProviders())}: ${once.pick.why}` });
     return emitMeta(s);
   }
+  if (repick) s.stickyRoute = null;
+  if (s.stickyRoute && models.some(m => sameEntry(entryOf(m), s.stickyRoute)) && listProviders().some(p => p.id === s.stickyRoute.provider)) {
+    s.autoPick = s.stickyRoute;
+    s.options = withPick(s.options, s.autoPick);
+    return emitMeta(s);
+  }
   if (models.length < 2) return;
   s.status = 'running';
   broadcast({ t: 'transient', key: s.key, text: 'Choosing a model for this task…' });
@@ -1120,11 +1124,15 @@ async function autoRoute(s, task) {
   const providers = listProviders();
   const current = entryOf(s.options);
   try {
-    const entry = orchestratorEntry(getSettings(), providers, models);
+    const settings = getSettings();
+    const entry = !settings['models.orchestrator'] && providers.some(p => p.id === current.provider && p.kind === 'codex')
+      ? current : !settings['models.orchestrator'] && providers.some(p => p.id === 'subscription')
+      ? { provider: 'subscription', model: 'haiku' } : orchestratorEntry(settings, providers, models);
     const answer = await askOrchestrator(routePrompt(task, describeModels(models, providers), current), { projectId: s.projectId, entry });
     const pick = validatePick(answer, models);
     if (!pick) throw new Error('it named a model that is not in this project');
     s.options = withPick(s.options, pick);
+    s.stickyRoute = pick;
     s.autoPick = pick;
     s.home = null;
     addItem(s, { kind: 'note', tone: 'info', route: pick, text: `Auto → ${modelLabel(pick, providers)}${pick.why ? `: ${pick.why}` : ''}` });
@@ -1140,57 +1148,213 @@ async function autoRoute(s, task) {
 export function repick(projectId, key) {
   const s = loadOrCreate(projectId, key);
   s.pick = null;
+  s.stickyRoute = null;
+  s.contextQuery = '';
   emitMeta(s);
   persistIndex(getProject(projectId));
   return meta(s);
 }
 
-// ---------- Multi: the orchestrator splits a task into parallel lanes, one model each ----------
+// ---------- Multi: a normal lead agent that starts sub-agents (agents-mcp.mjs) ----------
+// Each sub-agent is a chat of its own (any project model, Claude or another app), grouped under the lead in the
+// chats list. The lead starts them, waits for their reports and integrates the work; a lead whose turn ended
+// before its sub-agents finished gets their reports as a new message.
 
-function todoTasks(p) {
-  const plan = parsePlan(readText(join(p.dir, 'PROJECT.md')));
-  return [...plan.goals.flatMap((g) => g.tasks), ...plan.tasks].filter((t) => t.status === 'todo').map((t) => t.text).slice(0, MAX_PARTS);
+const agentTokens = new Map(); // token -> session key
+const maxDepth = () => Math.min(Math.max(Number(getSettings()['multi.depth']) || 1, 1), 3);
+const maxAgents = () => Math.min(Math.max(Number(getSettings()['multi.maxAgents']) || 6, 1), 12);
+const runsInClaude = (e) => {
+  const prov = listProviders().find((x) => x.id === (e?.provider || 'subscription'));
+  return !!prov && !isEngineKind(prov.kind);
+};
+
+// A Multi lead (depth 0) always gets the agents tools; a sub-agent only while the depth setting allows another level.
+function agentsAllowed(s) {
+  if (s.parent) return (s.depth || 1) < maxDepth();
+  return s.options?.route === 'multi';
 }
 
-// Plans the parts of a Multi message and shows them as a card in the chat. YOLO starts them right away.
-// An empty message works on the open PROJECT.md tasks; the orchestrator then only assigns the models.
-async function planMulti(s, text) {
+function agentToken(s) {
+  if (!s.agentToken) {
+    s.agentToken = randomUUID();
+    agentTokens.set(s.agentToken, s.key);
+  }
+  return s.agentToken;
+}
+
+function agentsPrompt(s) {
+  const deeper = (s.depth || 0) + 1 < maxDepth();
+  return `
+
+Sub-agents (Multi): you are ${s.parent ? 'a sub-agent that may start its own sub-agents' : 'the lead agent'}. Work like a normal agent: read the code, plan, and do the work yourself. When the task has parts that can be done independently and in parallel, hand them to sub-agents with the "agents" MCP tools: agent_models (which models exist), agent_start (one self-contained task each, a cheap model for simple parts, a strong one for hard parts; at most ${maxAgents()} running at once), agent_wait (collect their reports), agent_send (follow up), agent_stop. Sub-agents work in the same folder, do not see this conversation and ${deeper ? 'may start their own sub-agents' : 'cannot start further sub-agents'}: give each one the goal, the files it owns, what not to touch and how to verify. Do not start agents for trivial work. While they run, do your own part, then agent_wait, check what they did (read the diffs, run the tests), fix or follow up, and finish the task. Keep PROJECT.md statuses current. End with a short summary for the user.`;
+}
+
+function subagentPrompt(task, lead, lane) {
+  const whole = String(lead.lastUserText || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+  return `[Sub-agent ${lane}, started by the agent of the chat "${lead.title}"]
+Your task:
+${task}
+
+Other agents may work in parallel in the same folder: change only what your task needs. In PROJECT.md change only the status of your own task. Verify the result. End with a short report for the agent that started you: what you changed (files), how you verified it, what is left or failed.${whole ? `\n\nThe whole task the lead is working on, for context: ${whole}` : ''}`;
+}
+
+function leadRoute(s) {
   const p = getProject(s.projectId);
   const models = p.config.models || [];
-  const providers = listProviders();
-  const fallback = projectDefault(p.config) || entryOf(s.options);
-  s.status = 'running';
-  broadcast({ t: 'transient', key: s.key, text: 'Splitting the task into parts…' });
-  emitMeta(s);
-  let parts = [];
-  try {
-    const entry = orchestratorEntry(getSettings(), providers, models);
-    const ask = (prompt) => askOrchestrator(prompt, { projectId: s.projectId, entry });
-    const modelsText = describeModels(models, providers);
-    if (text) parts = await planParts(text, models, { ask, fallback, modelsText });
-    else {
-      const tasks = todoTasks(p);
-      if (!tasks.length) throw new Error('PROJECT.md has no open tasks; write what to do');
-      if (models.length < 2) parts = tasks.map((task) => ({ task, ...fallback, why: 'only model in the project' }));
-      else {
-        const list = tasks.map((t, i) => `${i + 1}. ${t}`).join('\n');
-        parts = validateParts(await ask(splitPrompt(`Use exactly these tasks as the parts, one part each, in this order, and only choose the models:\n${list}`, modelsText, tasks.length)), models, fallback);
-        // keep the user's task texts even if the orchestrator rephrased them
-        parts = tasks.map((task, i) => ({ ...(parts[i] || { ...fallback, why: '' }), task }));
-      }
-    }
-    if (!parts.length) throw new Error('it gave no usable parts');
-  } catch (e) {
-    s.status = 'idle';
-    addItem(s, { kind: 'note', tone: 'warn', text: `Multi could not split this task (${String(e.message || e).slice(0, 200)}).` });
-    emitMeta(s);
+  const lead = [orchestratorEntry(getSettings(), listProviders(), models), ...models.map(entryOf), entryOf(s.options)].find((e) => e?.model && runsInClaude(e));
+  if (!lead) {
+    addItem(s, { kind: 'note', tone: 'warn', text: 'Multi needs a lead model that runs in Claude Code (the Claude subscription or an API provider). This message runs without sub-agents.' });
     return;
   }
-  s.status = 'idle';
-  const item = addItem(s, { kind: 'multi-plan', parts, task: text, status: 'pending' });
-  emitMeta(s);
-  if (isYolo(s)) runPlanItem(s, item, parts);
+  if (!sameEntry(entryOf(lead), entryOf(s.options))) {
+    s.options = withPick(s.options, lead);
+    s.home = null;
+  }
 }
+
+const childrenOf = (key) => [...sessions.values()].filter((x) => x.parent === key);
+
+// What a sub-agent did in its latest turn: the items after its last user message.
+function agentReport(projectId, key) {
+  const live = sessions.get(key);
+  let items = [];
+  try {
+    items = getTranscript(projectId, key);
+  } catch {
+    return { ended: true, status: 'missing', text: '', error: 'the chat is missing' };
+  }
+  let start = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].kind === 'user') {
+      start = i + 1;
+      break;
+    }
+  }
+  const turn = items.slice(start);
+  const text = turn
+    .filter((x) => x.kind === 'assistant' && !x.parent)
+    .map((x) => (x.blocks || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'))
+    .filter((t) => t.trim())
+    .join('\n\n');
+  const last = [...turn].reverse().find((x) => x.kind === 'result' || (x.kind === 'note' && x.tone === 'error'));
+  const busy = !!live && (BUSY.has(live.status) || !!live.queue?.length);
+  const error = !last ? '' : last.kind === 'note' ? last.text : last.isError ? (last.errors || []).join('; ') || last.subtype || 'error' : '';
+  const status = busy ? live.status : last ? (error ? 'error' : 'done') : live ? 'starting' : 'stopped';
+  return { ended: !busy && (!!last || !live), status, text, error };
+}
+
+const STATUS_TEXT = { running: 'still working', permission: 'waiting for the user to answer a permission question in its chat', waiting: 'waiting for a usage limit to reset', starting: 'starting', done: 'finished', error: 'ended with an error', stopped: 'stopped', missing: 'deleted' };
+
+function reportText(projectId, keys, lead) {
+  const providers = listProviders();
+  return keys
+    .map((k) => {
+      const a = sessions.get(k);
+      const r = agentReport(projectId, k);
+      if (r.ended && lead) lead.agentPending.delete(k);
+      const head = `## ${k} · ${a?.title || 'agent'}${a ? ` (${modelLabel(entryOf(a.options), providers)})` : ''}: ${STATUS_TEXT[r.status] || r.status}`;
+      const body = r.ended ? `${r.error ? `Error: ${r.error.slice(0, 600)}\n` : ''}${r.text.trim().slice(-MAX_RESULT_TEXT) || '(no answer)'}` : r.text.trim() ? `Latest output: ${r.text.trim().slice(-600)}` : '';
+      return body ? `${head}\n${body}` : head;
+    })
+    .join('\n\n');
+}
+
+// Sub-agents the lead started or messaged and whose report it has not read yet.
+const unread = (lead) => [...lead.agentPending].filter((k) => sessions.has(k));
+
+// The agents MCP server calls this (POST /api/agents/:action) with the token of the chat that owns the agents.
+export async function agentCall(action, body = {}) {
+  const key = agentTokens.get(String(body.token || ''));
+  const lead = key && sessions.get(key);
+  if (!lead) throw httpError(403, 'Unknown agent token');
+  lead.agentPending ||= new Set();
+  const p = getProject(lead.projectId);
+  const models = p.config.models || [];
+  const providers = listProviders();
+  const mine = (id) => {
+    const k = String(id || '').trim();
+    if (!childrenOf(lead.key).some((c) => c.key === k)) throw httpError(404, `No sub-agent ${k} of this chat`);
+    return k;
+  };
+  switch (action) {
+    case 'models': {
+      const def = projectDefault(p.config);
+      return { text: `${describeModels(models, providers) || '(the project has no model list; agents use the default model)'}\nDefault: ${def ? `${def.provider}/${def.model}` : 'the chat model'}\nAt most ${maxAgents()} sub-agents running at once. Sub-agents ${(lead.depth || 0) + 1 < maxDepth() ? 'can' : 'cannot'} start their own.` };
+    }
+    case 'start': {
+      const task = String(body.task || '').trim();
+      if (!task) throw httpError(400, 'Give the sub-agent a task');
+      if (!agentsAllowed(lead)) throw httpError(403, 'This chat may not start sub-agents (Settings > Models > Multi)');
+      const running = childrenOf(lead.key).filter((c) => !agentReport(lead.projectId, c.key).ended).length;
+      if (running >= maxAgents()) throw httpError(409, `${running} sub-agents are already running (limit ${maxAgents()}). Wait for some with agent_wait.`);
+      let entry = projectDefault(p.config) || entryOf(lead.options);
+      if (body.model) {
+        const raw = String(body.model).trim();
+        const cut = raw.indexOf('/');
+        const want = cut > 0 ? { provider: raw.slice(0, cut), model: raw.slice(cut + 1) } : { provider: null, model: raw };
+        const own = { provider: want.provider || lead.options.provider, model: want.model };
+        // without a project model list any model of a connected account is allowed
+        const hit = models.find((m) => m.model === want.model && (!want.provider || (m.provider || 'subscription') === want.provider)) || (sameEntry(entryOf(lead.options), entryOf(own)) || (!models.length && providers.some((x) => x.id === (own.provider || 'subscription'))) ? own : null);
+        if (!hit) throw httpError(400, `${raw} is not one of the project's models. Call agent_models.`);
+        entry = entryOf(hit);
+      }
+      const c = loadOrCreate(lead.projectId, null);
+      c.parent = lead.key;
+      c.depth = (lead.depth || 0) + 1;
+      c.group = lead.group || `agents-${lead.key}`;
+      c.lane = [...sessions.values()].filter((x) => x.group === c.group && x !== c).reduce((n, x) => Math.max(n, x.lane || 0), 0) + 1;
+      const name = String(body.title || task).replace(/\s+/g, ' ').trim();
+      c.title = `Agent ${c.lane}: ${name}`.slice(0, 70);
+      c.options = { ...lead.options, provider: entry.provider, model: entry.model, route: null, autoOnce: undefined };
+      const prompt = subagentPrompt(task, lead, c.lane);
+      addItem(c, { kind: 'user', text: prompt, mode: 'multi', shown: task });
+      lead.agentPending.add(c.key);
+      startTurn(c, prompt, task).catch(() => {});
+      persistIndex(p);
+      emitMeta(c);
+      return { text: `Started sub-agent ${c.key} ("${c.title}") on ${modelLabel(entry, providers)}. Collect its report with agent_wait.` };
+    }
+    case 'wait': {
+      const keys = Array.isArray(body.agents) && body.agents.length ? body.agents.map(mine) : unread(lead);
+      if (!keys.length) return { text: 'No sub-agents with unread reports.' };
+      const until = Date.now() + Math.min(Math.max(Number(body.timeout_s) || 240, 5), 240) * 1000;
+      while (Date.now() < until && !keys.every((k) => agentReport(lead.projectId, k).ended)) await new Promise((r) => setTimeout(r, 1500));
+      return { text: reportText(lead.projectId, keys, lead) };
+    }
+    case 'send': {
+      const k = mine(body.agent);
+      const text = String(body.text || '').trim();
+      if (!text) throw httpError(400, 'Write a message');
+      send(lead.projectId, k, { text, mode: 'chat' });
+      lead.agentPending.add(k);
+      return { text: `Sent. Collect the answer with agent_wait.` };
+    }
+    case 'stop': {
+      const k = mine(body.agent);
+      try {
+        interrupt(lead.projectId, k);
+      } catch {
+        return { text: `${k} was not running.` };
+      }
+      lead.agentPending.delete(k);
+      return { text: `Stopped ${k}.` };
+    }
+    default:
+      throw httpError(404, `Unknown agent action: ${action}`);
+  }
+}
+
+// A lead that is idle while its sub-agents finished: give it their reports as a new message so it can go on.
+function wakeLead(lead) {
+  if (!lead?.agentPending?.size || BUSY.has(lead.status) || lead.queue?.length) return;
+  const keys = unread(lead);
+  if (!keys.length || !keys.every((k) => agentReport(lead.projectId, k).ended)) return;
+  const text = `[Sub-agents finished]\n${reportText(lead.projectId, keys, lead)}\n\nCheck their work, integrate it and finish the task.`;
+  addItem(lead, { kind: 'user', text, mode: 'chat', shown: `Sub-agents finished (${keys.length})` });
+  startTurn(lead, text, text).catch(() => {});
+}
+
+// ---------- Old Multi plans (before 2026-12-13): the orchestrator split a task into lanes ----------
 
 // Starts one chat per part, as one group in the chats list. Each lane runs on its part's model.
 export function startLanes(projectId, parts, { group = randomUUID(), parent = null, whole = '' } = {}) {
@@ -1267,6 +1431,7 @@ function laneState(projectId, key) {
 // A Multi lane finished a turn: when every lane of its plan has ended, the orchestrator summarizes their work
 // in the chat that started them.
 function afterLaneTurn(s) {
+  setTimeout(() => wakeLead(s.parent ? sessions.get(s.parent) : s), 0);
   if (!s.parent) return;
   setTimeout(() => {
     let parent;
@@ -1398,6 +1563,8 @@ function handoffPlan(s) {
 
 export function interrupt(projectId, key) {
   const s = sessions.get(key);
+  if (s?.pilotController) return pausePilot(s, 'Review or checks stopped');
+  s?.agentPending?.clear(); // a stopped lead is not woken up by its sub-agents' reports
   if (s?.waiting) {
     waitAction(projectId, key, 'cancel');
     return;
@@ -1432,6 +1599,13 @@ export function sendQueuedNow(projectId, key, itemId) {
 export function stopLoop(projectId, key) {
   const s = sessions.get(key);
   if (!s?.loop) throw httpError(404, 'No active loop');
+  if (s.loop.pilot) {
+    if (s.pilotController) return pausePilot(s, 'Autopilot stopped');
+    s.loop.active = false;
+    persistIndex(getProject(projectId));
+    emitMeta(s);
+    return;
+  }
   s.loop.active = false;
   addItem(s, { kind: 'note', tone: 'warn', text: 'Loop stopped by the user. The current turn will finish.' });
   emitMeta(s);
@@ -1463,6 +1637,7 @@ export function setSessionOptions(projectId, key, options) {
   if (options?.provider && !sameEntry(entryOf(options), entryOf(s.options))) s.home = null;
   // picking a normal model leaves Auto/Multi
   const next = (options?.model || options?.provider) && !('route' in options) ? { ...options, route: null } : options;
+  if (s.loop?.pilot && s.loop.active && next.permissionMode && next.permissionMode !== 'default') throw httpError(409, 'Pause Autopilot before changing permissions.');
   s.options = { ...s.options, ...next };
   flushYolo(s);
   emitMeta(s);
@@ -1486,4 +1661,101 @@ export function runningCount() {
 
 export function sessionExists(projectId, key) {
   return sessions.has(key) || existsSync(transcriptFile(getProject(projectId), key));
+}
+
+function pausePilot(s, reason) {
+  s.pilotController?.abort();
+  s.pilotController = null;
+  s.loop.active = false;
+  s.status = 'idle';
+  addItem(s, { kind: 'note', tone: 'warn', text: 'Autopilot paused · ' + reason });
+  emitMeta(s);
+  persistIndex(getProject(s.projectId));
+}
+
+async function continuePilot(s, blocked) {
+  const run = s.loop;
+  if (blocked) return pausePilot(s, 'The writer needs attention.');
+  const p = getProject(s.projectId);
+  const phase = run.phase;
+  const controller = s.pilotController = new AbortController();
+  s.status = 'running';
+  emitMeta(s);
+  const note = text => addItem(s, { kind: 'note', tone: 'info', text });
+  try {
+    const budget = budgetStatus(run);
+    for (const name of budget.warning) {
+      run.warned ||= [];
+      if (!run.warned.includes(name)) {
+        run.warned.push(name);
+        note('At least 80% of writer budget used ? ' + name);
+      }
+    }
+    if (run.unmetered || (budget.reached && budget.reached !== 'turns')) {
+      const cp = await snapshot(p, 'Autopilot budget stop');
+      if (controller.signal.aborted) return;
+      if (cp) addItem(s, {kind:'checkpoint', commit:cp.commit});
+      run.exhausted = true;
+      return pausePilot(s, (run.unmetered ? 'Usage unavailable' : budget.reached + ' budget reached') + (cp ? '' : ' ? checkpoint failed'));
+    }
+    await advance(run, p, s.options, controller.signal, note);
+    if (controller.signal.aborted) return;
+    s.pilotController = null;
+    if (run.supervised && (run.finished || phase === 'spec' || phase === 'plan')) {
+      run.approval = run.finished ? 'milestone' : phase;
+      if (run.finished) {
+        run.finished = false;
+        addItem(s, {kind:'checkpoint', commit:run.previous});
+      } else run.iter++;
+      return pausePilot(s, 'Approve ' + run.approval + ' to continue');
+    }
+    if (run.finished) {
+      s.status = 'idle';
+      note(`Autopilot complete · npm checks${run.target ? ', visual QA' : ''} and independent review passed · ${run.fixes} repairs.`);
+      addItem(s, { kind: 'checkpoint', commit: run.previous });
+      emitMeta(s);
+      persistIndex(p);
+      afterLaneTurn(s);
+      return;
+    }
+    run.iter++;
+    if (run.iter > run.max || run.turns >= run.max || budgetStatus(run).reached === 'time') {
+      run.exhausted = true;
+      return pausePilot(s, 'Run budget reached');
+    }
+    await sendPilotStep(s);
+  } catch (e) {
+    if (!controller.signal.aborted) pausePilot(s, e.message);
+  }
+}
+
+async function sendPilotStep(s) {
+  const text = pilotPrompt(s.loop);
+  addItem(s, { kind: 'user', mode: 'autopilot', text });
+  persistIndex(getProject(s.projectId));
+  return sendRaw(s, text);
+}
+
+export function resumePilot(projectId, key, approval) {
+  const s = loadOrCreate(projectId, key);
+  if (s.projectId !== projectId || !s.loop?.pilot || s.loop.finished || ['running','permission','waiting'].includes(s.status)) throw httpError(409, 'No paused Autopilot run');
+  if (getSettings()['checkpoints.enabled'] === false) throw httpError(409, 'Enable checkpoints to resume');
+  if (s.loop.iter > s.loop.max || s.loop.exhausted) throw httpError(409, 'Repair limit reached. Start a new run.');
+  if (s.loop.approval && approval !== s.loop.approval) throw httpError(409, 'Explicit approval required');
+  if (s.loop.approval === 'milestone') {
+    delete s.loop.approval;
+    s.loop.finished = true;
+    addItem(s, {kind:'note', tone:'good', text:'Milestone approved ? checks and independent review passed.'});
+    emitMeta(s);
+    persistIndex(getProject(projectId));
+    afterLaneTurn(s);
+    return meta(s);
+  }
+  if (s.loop.turns >= s.loop.max) throw httpError(409, 'Turn budget reached. Start a new run.');
+  if (Date.now() - s.loop.started >= (s.loop.minutes || 60) * 60000) throw httpError(409, 'Time budget reached. Start a new run.');
+  s.loop.active = true;
+  delete s.loop.approval;
+  s.options.permissionMode = 'default';
+  sendPilotStep(s).catch(e => pausePilot(s, e.message));
+  return meta(s);
 }

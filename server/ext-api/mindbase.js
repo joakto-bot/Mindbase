@@ -81,6 +81,7 @@
     },
     project: {
       get: () => call('project.get'),
+      useExtension: (id) => call('project.useExtension', { id }),
     },
     fs: {
       read: (path) => call('fs.read', { path }),

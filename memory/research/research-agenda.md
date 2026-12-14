@@ -9,7 +9,7 @@ importance: 4
 source: claude
 session: 742f6796-f1b3-4082-873d-1b31d3a328f5
 created: "2026-12-10T09:55:26.590Z"
-updated: "2026-12-10T09:55:26.590Z"
+updated: "2026-12-13T06:27:56.269Z"
 valid_from: 2026-12-10
 ---
 This is the plan for goal 2, the big research phase. Topics:
@@ -27,3 +27,5 @@ This is the plan for goal 2, the big research phase. Topics:
 ## Relations
 - part_of [[Research]]
 - derived_from [[Scope and plan v1]]
+
+**Status 2026-12-13:** all five reports done and merged into research/feature-backlog.md (see [[Research A-E findings and feature backlog (2026-12-13)]]). Left: the user picks the top items, then goals 3–7 are updated.

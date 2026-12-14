@@ -92,3 +92,19 @@ export async function restore(p, commit) {
   await snapshot(p, `restored ${commit.slice(0, 8)}`);
   return { restoredTo: commit, undo: before?.commit || null, removed: added.length };
 }
+
+export async function reviewDiff(p, base, head) {
+  if (![base, head].every(x => /^[a-f0-9]{40}$/.test(x))) throw new Error('Invalid run checkpoint');
+  const diff = await git(p, ['diff', '--no-ext-diff', base, head, '--', '*.js', '*.ts', '*.tsx', '*.jsx', '*.mjs', '*.cjs', '*.html', '*.css', '*.py', 'package.json', ':(exclude)memory/**']);
+  if (diff.length > 60000) throw new Error('Patch too large for independent review. Split the task.');
+  return diff;
+}
+
+export async function timeline(p) {
+  if (!existsSync(join(gitDir(p), 'HEAD'))) return [];
+  const log = await git(p, ['log', '-100', '--format=%H%x09%cI%x09%s']);
+  return log.trim().split('\n').filter(Boolean).map(row => {
+    const [commit, date, label] = row.split('\t');
+    return { commit, date, label };
+  });
+}

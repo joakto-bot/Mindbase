@@ -96,6 +96,16 @@ export default function WebviewHost({ kind, ext, viewId, url, input = {}, tabId,
     switch (method) {
       case 'project.get':
         return w.project ? publicProject(w.project) : null;
+      case 'project.useExtension': {
+        // turn another Mindbase extension on in this project (e.g. the Designer offering UI Quality), after asking
+        const id = String(a.id || '');
+        const cur = w.project?.config?.extensions || [];
+        if (cur.includes(id)) return true;
+        if (!window.confirm(`The extension "${ext}" wants to turn on "${id}" in this project. Allow?`)) throw new Error('Cancelled by the user');
+        await api.put(`${P()}/config`, { extensions: [...cur, id] });
+        await w.reloadProject?.();
+        return true;
+      }
       case 'fs.read': {
         const r = await api.get(`${P()}/file?path=${encodeURIComponent(a.path)}`);
         if (r.binary) throw new Error(`${a.path} is not a text file`);
@@ -179,5 +189,5 @@ export default function WebviewHost({ kind, ext, viewId, url, input = {}, tabId,
 }
 
 function publicProject(p) {
-  return { id: p.id, name: p.name, dir: p.dir, mainGoal: p.mainGoal, goals: p.goals, progress: p.progress };
+  return { id: p.id, name: p.name, dir: p.dir, mainGoal: p.mainGoal, goals: p.goals, progress: p.progress, extensions: p.config?.extensions || [] };
 }

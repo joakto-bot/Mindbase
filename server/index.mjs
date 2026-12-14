@@ -24,6 +24,7 @@ import * as scheduler from './scheduler.mjs';
 import * as gateway from './gateway.mjs';
 import * as vscodium from './vscodium.mjs';
 import * as usage from './usage.mjs';
+import * as uishot from './uishot.mjs';
 import { getSettings, saveSettings } from './settings.mjs';
 import { allExplanations, explain } from './explain.mjs';
 import { MemoryStore } from '../memory-engine/store.mjs';
@@ -322,11 +323,32 @@ route('GET', '/api/projects/:id/sessions/:key/transcript', ({ id, key }) => sess
 route('POST', '/api/projects/:id/send', ({ id, body }) => sessions.send(id, body.key || null, body));
 route('POST', '/api/projects/:id/sessions/:key/multi/run', ({ id, key, body }) => sessions.runMulti(id, key, body));
 route('POST', '/api/projects/:id/sessions/:key/multi/cancel', ({ id, key, body }) => sessions.cancelMulti(id, key, body));
+// the agents MCP server of a Multi chat (server/agents-mcp.mjs); the token in the body names the chat
+route('POST', '/api/agents/:action', ({ action, body }) => sessions.agentCall(action, body));
 route('POST', '/api/projects/:id/sessions/:key/permission', ({ id, key, body }) => (sessions.answerPermission(id, key, body.reqId, body), { ok: true }));
 route('POST', '/api/projects/:id/sessions/:key/interrupt', ({ id, key }) => (sessions.interrupt(id, key), { ok: true }));
 route('POST', '/api/projects/:id/sessions/:key/send-queued', ({ id, key, body }) => (sessions.sendQueuedNow(id, key, body.itemId), { ok: true }));
 route('POST', '/api/projects/:id/sessions/:key/wait', ({ id, key, body }) => sessions.waitAction(id, key, body.action));
 route('POST', '/api/projects/:id/sessions/:key/stop-loop', ({ id, key }) => (sessions.stopLoop(id, key), { ok: true }));
+route('POST', '/api/projects/:id/sessions/:key/resume-pilot', ({ id, key, body }) => sessions.resumePilot(id, key, body?.approval));
+route('GET', '/api/projects/:id/diagnostics', async ({ id }) => {
+  const p = P(id);
+  const history = await checkpoints.timeline(p);
+  return withStore(id, st => {
+    const seen = new Map();
+    const duplicates = [];
+    const notes = st.list({ includePrivate: false, limit: 2000 });
+    for (const n of notes) {
+      const body = st.read(n.id)?.body?.trim();
+      if (!body) continue;
+      const keep = seen.get(body);
+      if (!keep) seen.set(body, n.title);
+      else if (!n.pinned) duplicates.push({ id: n.id, title: n.title, keep });
+    }
+    return { history, duplicates, notes: notes.length, models: p.config.models?.length || 0,
+      node: process.version, checkpoints: getSettings()['checkpoints.enabled'] !== false };
+  });
+});
 route('POST', '/api/projects/:id/checkpoints/diff', ({ id, body }) => checkpoints.diffSince(projects.getProject(id), String(body.commit || '')));
 route('POST', '/api/projects/:id/checkpoints/restore', async ({ id, body }) => {
   const r = await checkpoints.restore(projects.getProject(id), String(body.commit || ''));
@@ -459,6 +481,8 @@ route('GET', '/api/docs/:name', ({ name }) => {
 
 // desktop helpers
 route('POST', '/api/pick-folder', async () => ({ path: await (pickFolderHook || pickFolderFallback)() }));
+// screenshots of a project's local page for the UI Quality extension's ui_screenshot tool
+route('POST', '/api/ui/shot', ({ body }) => uishot.shoot(body));
 route('POST', '/api/open', ({ body }) => (openWith(body.app, body.path), { ok: true }));
 route('POST', '/api/shutdown', () => {
   setTimeout(() => {
@@ -630,8 +654,9 @@ function fetchEmbeddingModel() {
 }
 
 // Start on the preferred port, or any free port when it is taken. Returns the URL the window should load.
-export async function startServer({ port = Number(process.env.MINDBASE_PORT || 4317), pickFolder } = {}) {
+export async function startServer({ port = Number(process.env.MINDBASE_PORT || 4317), pickFolder, capture } = {}) {
   if (pickFolder) pickFolderHook = pickFolder;
+  if (capture) uishot.setCapture(capture);
   try {
     catalog.seedBundledSkills();
   } catch (e) {
@@ -654,6 +679,9 @@ export async function startServer({ port = Number(process.env.MINDBASE_PORT || 4
     PORT = await listenOn(0);
   }
   URL_BASE = `http://127.0.0.1:${PORT}`;
+  // extension MCP servers started by chats call back here (ui_screenshot)
+  process.env.MINDBASE_URL = URL_BASE;
+  uishot.setSelfPort(PORT);
   // Lets scripts (the unpacked-build hook) ask this server whether chats are running.
   try { writeJson(join(DATA_DIR, 'server.json'), { port: PORT, pid: process.pid, exe: process.execPath }); } catch {}
   providers.setBridgeBase(URL_BASE);

@@ -1,0 +1,7 @@
+{
+  "name": "crud",
+  "suiteVersion": 1,
+  "budgetMinutes": 45,
+  "start": { "cmd": "npm start", "portEnv": "PORT", "readyPath": "/api/tools" },
+  "pages": ["/"]
+}

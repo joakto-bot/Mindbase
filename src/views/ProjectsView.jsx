@@ -23,7 +23,7 @@ export default function ProjectsView({ onNewProject }) {
       <div className="pane-title">
         Projects
         <span className="actions">
-          <IconBtn icon="add" title="New Project (Ctrl+Shift+N)" onClick={() => onNewProject()} />
+          <IconBtn icon="add" title="New Project (Ctrl+Shift+Alt+N)" onClick={() => onNewProject()} />
           <IconBtn icon="repo-clone" title="Clone Git Repository" onClick={() => onNewProject({ clone: true })} />
         </span>
       </div>
@@ -40,10 +40,11 @@ export default function ProjectsView({ onNewProject }) {
               key={p.id}
               className="list-row"
               aria-selected={p.id === wb.projectId}
-              onClick={() => wb.openProject(p.id)}
+              onClick={(e) => e.ctrlKey && window.mbDesktop ? window.mbDesktop.newWindow(p.id) : wb.openProject(p.id)}
               onContextMenu={(e) =>
                 openMenu(e, [
                   { label: 'Open', run: () => wb.openProject(p.id) },
+                  ...(window.mbDesktop ? [{ label: 'Open in New Window', run: () => window.mbDesktop.newWindow(p.id) }] : []),
                   { label: 'Reveal in File Explorer', run: () => api.post('/api/open', { app: 'explorer', path: p.dir }) },
                   { label: 'Open in VS Code', run: () => api.post('/api/open', { app: 'code', path: p.dir }) },
                   '-',

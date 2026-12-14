@@ -14,6 +14,8 @@ export const EXT_DIR = join(DATA_DIR, 'extensions');
 const BUNDLED = join(dirname(fileURLToPath(import.meta.url)), '..', 'extensions');
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
+const MCP_NAME_RE = /^[a-z][a-z0-9-]{0,30}$/;
+const RESERVED_MCP = new Set(['memory', 'basic-memory', 'mindbase']);
 const FIELD_TYPES = new Set(['text', 'textarea', 'select', 'number', 'checkbox']);
 const RETIRED = ['recenzja']; // bundled examples of the first (Polish) version, replaced by "review"
 
@@ -40,7 +42,7 @@ export function ensureBundled() {
   }
 }
 
-function validate(dir, m) {
+export function validate(dir, m) {
   const problems = [];
   const fileOk = (rel) => rel && existsSync(join(dir, rel));
   if (!ID_RE.test(m.id || '')) problems.push('id: lowercase letters, digits and dashes');
@@ -57,6 +59,11 @@ function validate(dir, m) {
   for (const ed of c.editors || []) if (!fileOk(ed.entry)) problems.push(`editor ${ed.id}: missing entry ${ed.entry}`);
   for (const pn of c.panels || []) if (!fileOk(pn.entry)) problems.push(`panel ${pn.id}: missing entry ${pn.entry}`);
   if (m.panel && !fileOk(m.panel.entry)) problems.push(`panel: missing file ${m.panel.entry}`);
+  for (const [name, srv] of Object.entries(m.mcpServers || {})) {
+    if (!MCP_NAME_RE.test(name) || RESERVED_MCP.has(name)) problems.push(`mcp server ${name}: bad or reserved name`);
+    const script = String(srv?.script || '');
+    if (!script || /(^|[\\/])\.\.([\\/]|$)/.test(script) || !/\.m?js$/.test(script) || !fileOk(script)) problems.push(`mcp server ${name}: missing script ${script}`);
+  }
   return problems;
 }
 
@@ -79,6 +86,8 @@ function describe(dir, folder, m, disabled) {
     enabled: !disabled.has(m.id || folder),
     modes: (m.modes || []).map((x) => ({ id: x.id, label: x.label || x.id, description: x.description || '', icon: x.icon || null, fields: x.fields || [], permissionMode: x.permissionMode, model: x.model })),
     skills: m.skills || [],
+    // MCP servers (Node scripts in the extension folder) started for chats in projects where the extension is on
+    mcp: Object.entries(m.mcpServers || {}).map(([name, s]) => ({ name, script: s.script, autoAllow: !!s.autoAllow, description: s.description || '' })),
     templates: (m.templates || []).map((t) => ({ id: t.id, name: t.name || t.id, description: t.description || '', preview: t.preview ? url(t.preview) : null, tags: t.tags || [] })),
     contributes: {
       activityBar: (c.activityBar || []).map((a) => ({ id: a.id, title: a.title || m.name, icon: a.icon || m.icon || 'extensions', url: url(a.view) })),
@@ -112,6 +121,11 @@ const manifest = (id) => {
 export function enabledFor(p) {
   const ids = new Set(p.config.extensions || []);
   return listExtensions().filter((x) => x.enabled && ids.has(x.id) && x.problems.length === 0);
+}
+
+// [{ name, script (absolute), autoAllow }] for the chat's --mcp-config
+export function mcpServersFor(p) {
+  return enabledFor(p).flatMap((x) => x.mcp.map((s) => ({ name: s.name, script: join(x.dir, s.script), autoAllow: s.autoAllow })));
 }
 
 export function skillDirsFor(p) {

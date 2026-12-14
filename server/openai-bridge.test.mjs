@@ -49,3 +49,10 @@ test('pipeStream emits Anthropic events for text then a streamed tool call', asy
   assert.equal(ev[8][1].delta.stop_reason, 'tool_use');
   assert.deepEqual(ev[8][1].usage, { input_tokens: 9, output_tokens: 4 });
 });
+
+test('cache reads are counted once for OpenAI and DeepSeek', () => {
+  for (const details of [{ prompt_tokens_details: { cached_tokens: 7 } }, { prompt_cache_hit_tokens: 7 }]) {
+    const m = fromOpenAI({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 10, ...details } }, 'm');
+    assert.deepEqual(m.usage, { input_tokens: 3, cache_read_input_tokens: 7, output_tokens: 0 });
+  }
+});

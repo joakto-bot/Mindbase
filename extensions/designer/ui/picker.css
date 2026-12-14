@@ -170,6 +170,15 @@
   color: #fff;
   flex: none;
 }
+.pk-ai {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 8px;
+  border: 1px solid var(--wb-muted);
+  color: var(--wb-muted);
+  flex: none;
+  cursor: help;
+}
 .pk-info small {
   color: var(--wb-muted);
   line-height: 1.35;

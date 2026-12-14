@@ -19,7 +19,7 @@ export const PRESETS = [
     text: 'Interface design, a browser for checking the result, up-to-date docs.',
     plugins: ['typescript-lsp@claude-plugins-official', 'context-mode@context-mode', 'frontend-design@claude-plugins-official', 'playwright@claude-plugins-official', 'context7@claude-plugins-official'],
     skills: ['theme-factory', 'webapp-testing'],
-    extensions: ['designer'],
+    extensions: ['designer', 'ui-quality'],
   },
   {
     id: 'big',
@@ -35,7 +35,7 @@ export const PRESETS = [
       'claude-md-management@claude-plugins-official',
     ],
     skills: ['webapp-testing'],
-    extensions: ['designer'],
+    extensions: ['designer', 'ui-quality'],
   },
 ];
 

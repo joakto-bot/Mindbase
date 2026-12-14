@@ -37,7 +37,8 @@ const BINDINGS = {
   'ctrl+w': 'workbench.action.closeActiveEditor',
   'ctrl+s': 'workbench.action.files.save',
   'ctrl+n': 'workbench.action.files.newFile',
-  'ctrl+shift+n': 'project.new',
+  'ctrl+shift+n': window.mbDesktop ? 'window.new' : 'project.new',
+  'ctrl+shift+alt+n': 'project.new',
   'ctrl+o': 'project.open',
   'ctrl+alt+n': 'claude.newChat',
   'ctrl+alt+q': 'claude.quickChat',
@@ -223,6 +224,7 @@ export default function Workbench() {
           wb.openFile(name.replace(/\\/g, '/'));
         },
       },
+      ...(window.mbDesktop ? [{ id: 'window.new', title: 'New Window', category: 'File', run: () => window.mbDesktop.newWindow() }] : []),
       { id: 'project.new', title: 'New Project...', category: 'Project', run: () => setCreating({}) },
       { id: 'project.clone', title: 'Clone Git Repository...', category: 'Project', run: () => setCreating({ clone: true }) },
       {
@@ -254,7 +256,7 @@ export default function Workbench() {
       { id: 'claude.plan', title: 'Plan a Task...', category: 'AI', run: () => wb.focusChat({ mode: 'plan' }) },
       { id: 'claude.loop', title: 'Start a Loop Toward a Goal...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'loop' })) },
       { id: 'claude.research', title: 'Deep Research...', category: 'AI', run: () => wb.focusChat({ mode: 'research' }) },
-      { id: 'claude.multi', title: 'Multi: Split a Task into Parallel Agents...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'chat', route: 'multi' })) },
+      { id: 'claude.multi', title: 'Multi: Lead Agent with Sub-agents...', category: 'AI', run: () => (needProject(), wb.focusChat({ mode: 'chat', route: 'multi' })) },
       { id: 'claude.openChatInEditor', title: 'Open Current Chat in Editor', category: 'AI', run: () => wb.chatKey && wb.openEditor('chat', { key: wb.chatKey, quick: wb.chatScope === 'quick' || undefined }) },
       { id: 'claude.models', title: 'AI Accounts, Models and Providers', category: 'AI', run: () => wb.openEditor('settings', { section: 'models' }) },
       { id: 'claude.aiPlugins', title: 'AI Plugins and Skills (All Settings)', category: 'Preferences', run: () => wb.openEditor('settings', { section: 'ai' }) },

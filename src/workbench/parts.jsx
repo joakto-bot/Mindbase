@@ -131,24 +131,42 @@ export function Menu({ x, y, items, onClose, minWidth }) {
 export function Sash({ dir = 'x', onDrag, onEnd }) {
   const [activeDrag, setActive] = useState(false);
   const start = (e) => {
+    if (e.button !== 0) return;
     e.preventDefault();
+    const el = e.currentTarget;
+    const id = e.pointerId;
+    // Capture the pointer and block webviews/iframes, so a release over a preview still ends the drag.
+    try { el.setPointerCapture(id); } catch {}
     let last = dir === 'x' ? e.clientX : e.clientY;
     setActive(true);
     document.body.style.cursor = dir === 'x' ? 'ew-resize' : 'ns-resize';
+    document.body.classList.add('sash-dragging');
     const move = (ev) => {
+      if (ev.buttons === 0) return up(); // button released somewhere we did not hear about
       const cur = dir === 'x' ? ev.clientX : ev.clientY;
       onDrag(cur - last);
       last = cur;
     };
+    let done = false;
     const up = () => {
+      if (done) return;
+      done = true;
       setActive(false);
       document.body.style.cursor = '';
+      document.body.classList.remove('sash-dragging');
+      try { el.releasePointerCapture(id); } catch {}
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      el.removeEventListener('lostpointercapture', up);
       onEnd?.();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
+    el.addEventListener('lostpointercapture', up);
   };
   return <div className={`sash ${dir === 'y' ? 'h' : ''} ${activeDrag ? 'active' : ''}`} onPointerDown={start} role="separator" aria-orientation={dir === 'x' ? 'vertical' : 'horizontal'} />;
 }

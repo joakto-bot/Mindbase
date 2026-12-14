@@ -12,9 +12,15 @@ import { modelLabel } from '../components/ProjectModels.jsx';
 import { modelMenuSections } from '../lib/modelMenu.mjs';
 import { useExtensionModes, ModeFields, defaultsFor } from './extModes.jsx';
 
+function pilotDefaults(id) {
+  const saved = JSON.parse(localStorage.getItem('pilot:' + id) || '{}');
+  return { ...saved, checks: false, target: '' };
+}
+
 export const MODES = [
   { id: 'chat', label: 'Chat', icon: 'comment', text: 'A normal conversation: ask, edit code, run commands.' },
   { id: 'plan', label: 'Plan', icon: 'checklist', text: 'Claude only reads and plans. Nothing changes until you approve the plan.' },
+  { id: 'autopilot', label: 'Autopilot', icon: 'sync', text: 'Plan, implement, test, review with a second model and repair up to three times.' },
   { id: 'loop', label: 'Loop', icon: 'sync', text: 'Claude works on its own, iteration after iteration, until the done condition is met or the limit is reached.' },
   { id: 'research', label: 'Deep Research', icon: 'globe', text: 'Parallel web research by subagents; a sourced report is saved to research/.' },
 ];
@@ -871,6 +877,13 @@ function Composer({ project, session, slash, onSession, where }) {
   const [mode, setMode] = useState('chat');
   const [text, setText] = useState('');
   const [attach, setAttach] = useState([]);
+  const [pilot, setPilot] = useState(() => pilotDefaults(project.id));
+  const [diagnostics, setDiagnostics] = useState(null);
+  const inspectProject = async () => {
+    try { setDiagnostics(await api.get(`/api/projects/${project.id}/diagnostics`)); }
+    catch (e) { toast(e.message, 'error'); }
+  };
+  useEffect(() => { setDiagnostics(null); setPilot(pilotDefaults(project.id)); }, [project.id]);
   const [loop, setLoop] = useState({ goal: '', doneWhen: '', max: 10 });
   const [research, setResearch] = useState({ depth: 'standard' });
   const extModes = useExtensionModes(project);
@@ -964,7 +977,7 @@ function Composer({ project, session, slash, onSession, where }) {
     setBusy(true);
     try {
       const refs = attach.length ? `\n\nFiles I am referring to (read them as needed):\n${attach.map((f) => `- ${f}`).join('\n')}` : '';
-      const modeOptions = mode === 'loop' ? loop : mode === 'research' ? research : extMode ? extVals : {};
+      const modeOptions = mode === 'autopilot' ? pilot : mode === 'loop' ? loop : mode === 'research' ? research : extMode ? extVals : {};
       const m = await api.post(`/api/projects/${project.id}/send`, { key: session?.key, text: text.trim() ? text + refs : refs.trim(), mode, modeOptions, options: opts });
       if (!session || session.key !== m.key) onSession(m.key);
       setText('');
@@ -1014,7 +1027,7 @@ function Composer({ project, session, slash, onSession, where }) {
   const interrupt = () => api.post(`/api/projects/${project.id}/sessions/${session.key}/interrupt`).catch((e) => toast(e.message, 'error'));
   const stopLoop = () => api.post(`/api/projects/${project.id}/sessions/${session.key}/stop-loop`).catch((e) => toast(e.message, 'error'));
   // Multi with an empty message works on the open PROJECT.md tasks
-  const canSend = mode === 'loop' ? !!loop.goal.trim() : !!(text.trim() || attach.length) || (opts.route === 'multi' && mode === 'chat' && project.kind !== 'quick');
+  const canSend = mode === 'autopilot' ? !!text.trim() && pilot.checks && !running : mode === 'loop' ? !!loop.goal.trim() : !!(text.trim() || attach.length) || (opts.route === 'multi' && mode === 'chat' && project.kind !== 'quick');
 
   const perm = PERMS.find((p) => p.id === opts.permissionMode) || PERMS[1];
   const effort = EFFORTS.find((x) => x.id === opts.effort);
@@ -1066,14 +1079,52 @@ function Composer({ project, session, slash, onSession, where }) {
 
   return (
     <div className="cc-bottom">
-      {session?.loop?.active && (
+      {project.kind !== 'quick' && <div>
+        <button className="btn small" onClick={() => diagnostics ? setDiagnostics(null) : inspectProject()}>Checkpoint Timeline ? Diagnostics</button>
+        {diagnostics && <div style={{maxHeight: 220, overflow: 'auto', padding: 8}}>
+          <p>Node {diagnostics.node} ? {diagnostics.models} models ? {diagnostics.notes} public notes ? checkpoints {diagnostics.checkpoints ? 'on' : 'off'}</p>
+          {diagnostics.duplicates.map(n => <button key={n.id} className="btn small" onClick={async () => {
+            if (!window.confirm(`Archive ?${n.title}?? ?${n.keep}? has the same body.`)) return;
+            try {
+              await api.post(`/api/projects/${project.id}/memory/note`, { ref: n.id, patch: { status: 'archived' } });
+              await inspectProject();
+            } catch (e) { toast(e.message, 'error'); }
+          }}>Archive duplicate ? {n.title}</button>)}
+          {!diagnostics.history.length && <p>No saved checkpoints yet.</p>}
+          {diagnostics.history.map(item => <div key={item.commit}>{new Date(item.date).toLocaleString()} ? {item.label}
+            {!running && <CheckpointLine item={item} />}</div>)}
+        </div>}
+      </div>}
+      {mode === 'autopilot' && <div>
+        <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
+          <select className="input" style={{width:'auto'}} aria-label="Project autonomy" value={pilot.supervised ? 'supervised' : 'auto'}
+            onChange={e => {
+              const supervised = e.target.value === 'supervised';
+              setPilot({...pilot, supervised});
+              localStorage.setItem('pilot:' + project.id, JSON.stringify({supervised}));
+            }}>
+            <option value="auto">Autopilot</option>
+            <option value="supervised">Supervised</option>
+          </select>
+          {[['minutes','Minutes',60],['max','Turns (3?6)',6],['tokenLimit','Tokens',0],['usdLimit','USD',0]].map(([key,label,value]) =>
+            <label key={key}>{label} <input className="input" style={{width:85}} type="number" step={key === 'usdLimit' ? '0.01' : 1}
+              value={pilot[key] ?? value} onChange={e => setPilot({...pilot,[key]:e.target.value})}/></label>)}
+        </div>
+        <small>Writer limits are checked after each turn. Zero disables token or USD limits. Time includes pauses.</small><br/>
+        <label><input type="checkbox" checked={pilot.checks} onChange={e => setPilot({ ...pilot, checks: e.target.checked })} />
+          Run project npm checks and send source diffs to another project model for review</label>
+        <input className="input" placeholder="Optional Visual QA ? index.html or localhost URL" value={pilot.target} onChange={e => setPilot({ ...pilot, target: e.target.value })} />
+      </div>}
+      {session?.loop?.pilot && !session.loop.finished && !session.loop.exhausted && !running && session.status !== 'waiting' &&
+        <button className="btn small" onClick={() => api.post(`/api/projects/${project.id}/sessions/${session.key}/resume-pilot`, {approval:session.loop.approval}).catch(e => toast(e.message, 'error'))}>{session.loop.approval ? 'Approve ' + session.loop.approval : 'Resume Autopilot ? ' + session.loop.phase}</button>}
+      {session?.loop?.active && session.status !== 'ended' && (
         <div className="loop-strip">
           <I name="sync" className="spark" />
           <span className="grow">
-            Loop {session.loop.iter}/{session.loop.max}: {session.loop.goal}
+            {session.loop.pilot ? 'Autopilot ? ' + session.loop.phase : 'Loop'} {session.loop.iter}/{session.loop.max}: {session.loop.goal}
           </span>
           <button className="btn small" onClick={stopLoop}>
-            Stop loop
+            {session.loop.pilot ? 'Pause Autopilot' : 'Stop loop'}
           </button>
         </div>
       )}
@@ -1165,7 +1216,7 @@ function Composer({ project, session, slash, onSession, where }) {
           onKeyDown={onKey}
           onPaste={onPasteImages}
           onBlur={() => setTimeout(() => setPopup(null), 150)}
-          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe a task to split into parallel parts (empty: the open PROJECT.md tasks)' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
+          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe the task; the lead agent starts sub-agents for parallel parts (empty: the open PROJECT.md tasks)' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
           aria-label="Message the AI"
         />
         <div className="composer-tools">

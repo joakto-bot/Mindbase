@@ -26,6 +26,10 @@
     startup: 'startup saas', aplikacja: 'app', apka: 'app', oprogramowanie: 'saas software', produkt: 'product saas',
     sztuczna: 'ai', inteligencja: 'ai', programista: 'developer devtool', deweloper: 'developer devtool', kod: 'code developer',
     dokumentacja: 'docs documentation', instrukcja: 'docs guide',
+    interfejs: 'gui interface app', gui: 'gui interface app', program: 'gui app desktop software', okienko: 'gui window app', ustawienia: 'settings gui', opcje: 'settings options gui',
+    telefon: 'mobile phone', mobilna: 'mobile app', mobilny: 'mobile', komorka: 'mobile phone', tablet: 'tablet mobile', ipad: 'tablet',
+    trojwymiarowy: '3d', trojwymiar: '3d', model: '3d model', obrot: '3d rotate', obracanie: '3d rotate', karuzela: 'carousel coverflow', glebia: 'depth 3d', przewijanie: 'scroll', scroll: 'scroll',
+    czat: 'chat', komunikator: 'chat messenger', poczta: 'mail inbox', skrzynka: 'inbox mail', zadania: 'kanban tasks', odtwarzacz: 'player music media', wykres: 'chart analytics', wykresy: 'charts analytics', logowanie: 'login sign-in', telewizor: 'tv', tv: 'tv streaming',
     fotograf: 'photography', fotografia: 'photography', zdjecia: 'photography gallery', galeria: 'gallery',
     architekt: 'architecture', architektura: 'architecture', wnetrza: 'interior', budowa: 'construction',
     artykul: 'article blog', wpis: 'blog', gazeta: 'newspaper news', wiadomosci: 'news', magazyn: 'magazine',
@@ -61,10 +65,10 @@
     gazetowy: 'newspaper', drukowany: 'print', komiks: 'comic', pikselowy: 'pixel 8bit', dostepny: 'accessible', czytelny: 'legible accessible',
     // Polish: layout words
     boczny: 'sidebar', bocznym: 'sidebar', jednostronicowy: 'landing', slajdy: 'slides presentation', prezentacja: 'presentation slides deck',
-    poziomy: 'horizontal', poziome: 'horizontal', kafelki: 'bento tiles grid', siatka: 'grid', okno: 'window', konsola: 'terminal cli',
+    poziomy: 'horizontal', poziome: 'horizontal', kafelki: 'bento tiles grid', siatka: 'grid', okno: 'window', konsola: 'terminal cli hud game',
     historia: 'timeline history story', kolumny: 'columns', karta: 'card', karty: 'cards', paragon: 'receipt', rozdzialy: 'chapters book',
     linki: 'links linkbio', panel: 'dashboard admin', cennik: 'pricing', ceny: 'pricing', porownanie: 'comparison',
-    wkrotce: 'coming-soon waitlist', zapisy: 'waitlist newsletter', lista: 'list index', tablica: 'pinboard', strona: '',
+    wkrotce: 'coming-soon waitlist', zapisy: 'waitlist newsletter', lista: 'list index', tablica: 'pinboard kanban board', strona: '',
     // English shortcuts
     simple: 'simple minimal L1 L2', basic: 'plain simple L1', advanced: 'L5 animated', fancy: 'L5 premium', complex: 'L5',
     coffee: 'cafe coffee', food: 'restaurant food', store: 'shop ecommerce', ecommerce: 'shop', cv: 'resume', about: 'personal',
@@ -166,7 +170,8 @@
     for (const { l } of ranked) {
       const pick = Object.keys(R.PRESETS)
         .filter((id) => !usedS.has(id))
-        .map((id) => ({ id, s: (sScore.get(id) || 0) * 1.5 + (l.styles.includes(id) ? 5 - l.styles.indexOf(id) : 0) }))
+        // styles marked as a known AI look rank last unless the description asks for them by name or mood
+        .map((id) => ({ id, s: (sScore.get(id) || 0) * 1.5 + (l.styles.includes(id) ? 5 - l.styles.indexOf(id) : 0) - (R.PRESETS[id].ai ? 6 : 0) }))
         .sort((a, b) => b.s - a.s)[0];
       if (!pick) break;
       usedS.add(pick.id);
@@ -275,7 +280,7 @@
   // ---------- the picker component ----------
   const MOODS = {
     style: [['minimal', 'Minimal'], ['elegant', 'Elegant'], ['bold', 'Bold'], ['playful', 'Playful'], ['retro', 'Retro'], ['technical', 'Technical'], ['warm', 'Warm'], ['organic', 'Natural'], ['futuristic', 'Futuristic'], ['corporate', 'Corporate'], ['editorial', 'Editorial'], ['animated', 'Animated']],
-    layout: [['simple', 'Simple'], ['landing', 'Landing'], ['grid', 'Grid & tiles'], ['sidebar', 'Sidebar'], ['scroll', 'Scroll effects'], ['window', 'Mockup / window'], ['reading', 'Reading'], ['app', 'App / tool'], ['card', 'One screen']],
+    layout: [['simple', 'Simple'], ['landing', 'Landing'], ['grid', 'Grid & tiles'], ['sidebar', 'Sidebar'], ['scroll', 'Scroll effects'], ['window', 'Mockup / window'], ['reading', 'Reading'], ['app', 'App / tool'], ['gui', 'GUI / interface'], ['3d', '3D & depth'], ['mobile', 'Mobile'], ['game', 'Game'], ['card', 'One screen']],
   };
   const LEVEL_NOTES = { 1: 'deliberately naive, almost no design', 2: 'simple and quiet', 3: 'professional, everyday', 4: 'bold and expressive', 5: 'depth, glass and motion' };
   function fitOptions(kind) {
@@ -311,7 +316,7 @@
     function card(e, rec) {
       const x = e.x;
       const thumb = kind === 'layout' ? `<span class="pk-wire">${wire(e.id)}</span>` : `<span class="pk-sw">${specimen(e.id)}</span>`;
-      return `<button class="pk-card" role="option" data-id="${esc(e.id)}" aria-selected="${e.id === st.value}" title="${esc(x.note)}">${thumb}<span class="pk-info"><span class="pk-name"><b>${esc(x.label)}</b>${rec ? '<span class="pk-rec">fits</span>' : ''}</span>${dots(x.level)}<small>${esc(x.note)}</small></span></button>`;
+      return `<button class="pk-card" role="option" data-id="${esc(e.id)}" aria-selected="${e.id === st.value}" title="${esc(x.note)}">${thumb}<span class="pk-info"><span class="pk-name"><b>${esc(x.label)}</b>${rec ? '<span class="pk-rec">fits</span>' : ''}${x.ai ? `<span class="pk-ai" title="${esc(x.ai)}">AI look</span>` : ''}</span>${dots(x.level)}<small>${esc(x.note)}</small></span></button>`;
     }
     function render() {
       const res = search(kind, st.q, { level: st.level, tone: st.tone, mood: st.mood, fit: st.fit, boost: kind === 'style' ? st.boost : null });

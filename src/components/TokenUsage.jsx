@@ -137,6 +137,10 @@ export default function TokenUsage() {
           <DailyBars rows={data.byDay} metric={metric} />
 
           <Breakdown title="By project" rows={data.byProject} name={(r) => r.name} />
+          {!!data.bySession?.length && <Breakdown title="By chat ? cache hit rate" rows={data.bySession} name={(r) => `${r.id} ? ${Math.round(100 * r.cacheRead / (r.in + r.cacheRead + r.cacheWrite || 1))}%`} />}
+          {!!data.routes?.length && <details><summary>Recent Auto routes</summary>
+            {data.routes.map((r, i) => <p key={i}>{new Date(r.ts).toLocaleString()} ? {r.session} ? {r.provider}/{r.model} ? {r.outcome} ? {r.reason}{r.switched && ` ? model changed, ${fmtNum(r.fresh)} uncached input tokens`}</p>)}
+          </details>}
           <Breakdown title="By purpose" rows={data.bySource} name={(r) => SOURCES[r.id] || r.id} />
           <Breakdown title="By model" rows={data.byModel} name={(r) => r.id} />
           {data.byProvider.length > 1 && <Breakdown title="By provider" rows={data.byProvider} name={(r) => PROVIDERS[r.id] || r.id} />}

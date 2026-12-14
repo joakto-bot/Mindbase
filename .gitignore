@@ -7,3 +7,15 @@ build/vscodium/
 build/vscodium.tmp/
 build/*.tar.gz.part
 .superpowers/
+
+# benchmark
+bench/tools/node_modules/
+bench/results/
+.bench-cov/
+.bench-jscpd/
+_bench_acceptance/
+.bench-tsconfig.json
+.mindbase/sessions/
+.mindbase/skillpack/
+.mindbase/memory.db*
+.mindbase/memory-history/

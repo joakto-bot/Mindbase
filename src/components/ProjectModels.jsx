@@ -82,7 +82,7 @@ function ProviderModels({ provider, value, def, onToggle, onDefault }) {
   const { toast } = useStore();
   const [scanning, setScanning] = useState(false);
   const [q, setQ] = useState('');
-  const [freeOnly, setFreeOnly] = useState(provider.kind === 'openrouter');
+  const [freeOnly, setFreeOnly] = useState(false);
   const big = (list?.length || 0) > 12;
   const chosen = value.filter((x) => (x.provider || 'subscription') === provider.id);
   const shown = useMemo(() => {
@@ -90,8 +90,8 @@ function ProviderModels({ provider, value, def, onToggle, onDefault }) {
     if (!big) return list;
     const s = q.trim().toLowerCase();
     const hits = list.filter((m) => (!freeOnly || m.free) && (!s || `${m.id} ${m.name}`.toLowerCase().includes(s)));
-    const picked = list.filter((m) => chosen.some((c) => c.model === m.id));
-    return [...picked, ...hits.filter((m) => !picked.includes(m)).slice(0, 24)];
+    const picked = hits.filter((m) => chosen.some((c) => c.model === m.id));
+    return [...picked, ...hits.filter((m) => !picked.includes(m))];
   }, [list, big, q, freeOnly, chosen]);
   // aliases mapped by a non-subscription provider (Opus → some model) are also selectable
   const aliases = provider.kind !== 'subscription' && provider.kind !== 'anthropic' ? Object.entries(provider.models || {}).filter(([, v]) => v) : [];
@@ -132,6 +132,7 @@ function ProviderModels({ provider, value, def, onToggle, onDefault }) {
       </div>
       {error && <span className="small-text error-text">{error}</span>}
       {list === null && <span className="muted small-text">Loading models…</span>}
+      {big && <span className="muted small-text">{shown.length} of {list.length} models</span>}
       <div className="pm-grid">
         {aliases.map(([alias, id]) => (
           <ModelChip key={`a-${alias}`} entry={{ provider: provider.id, model: alias }} name={alias[0].toUpperCase() + alias.slice(1)} sub={`→ ${id}`} value={value} def={def} onToggle={onToggle} onDefault={onDefault} />

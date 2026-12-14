@@ -4,6 +4,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { capture } from './capture.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STATE_FILE = join(homedir(), '.mindbase', 'window.json');
@@ -16,9 +17,13 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
-let win = null;
+const windows = new Set();
+const requests = new WeakMap();
+const currentWindow = () => [...windows].at(-1);
+const senderWindow = (event) => BrowserWindow.fromWebContents(event.sender);
 let serverMod = null;
 let tray = null;
+let hiddenWindow = null;
 let quitting = false;
 let settingsMod = null;
 const startHidden = process.argv.includes('--hidden');
@@ -32,6 +37,7 @@ const setting = (k, def) => {
 };
 
 function showWindow() {
+  const win = currentWindow();
   if (!win) return createWindow();
   if (win.isMinimized()) win.restore();
   win.show();
@@ -45,6 +51,7 @@ function ensureTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Mindbase', click: showWindow },
+      { label: 'New Window', click: () => createWindow(null) },
       { type: 'separator' },
       { label: 'Quit Mindbase', click: () => ((quitting = true), app.quit()) },
     ]),
@@ -56,8 +63,14 @@ function desktopNotify(n) {
   if (!Notification.isSupported()) return;
   const note = new Notification({ title: n.title || 'Mindbase', body: String(n.body || '').slice(0, 240), icon: ICON, silent: false });
   note.on('click', () => {
-    showWindow();
-    if (n.projectId) win?.webContents.send('mb:open-request', { projectId: n.projectId, sessionKey: n.sessionKey || null });
+    if (!n.projectId) return showWindow();
+    const req = { projectId: n.projectId, sessionKey: n.sessionKey || null };
+    const win = [...windows].find(w => projectOf(w) === n.projectId);
+    if (!win) return createWindow(n.projectId, req);
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send('mb:open-request', req);
   });
   note.show();
 }
@@ -84,7 +97,9 @@ function openRequestFrom(argv, cwd = process.cwd()) {
   }
   return null;
 }
-let pendingOpen = openRequestFrom(process.argv);
+function projectOf(win) {
+  return new URLSearchParams(win.webContents.getURL().split('#')[1]).get('p');
+}
 
 function readState() {
   try {
@@ -93,7 +108,7 @@ function readState() {
     return { width: 1480, height: 940, maximized: false };
   }
 }
-function saveState() {
+function saveState(win) {
   if (!win) return;
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
@@ -104,24 +119,29 @@ function saveState() {
   }
 }
 
-async function pickFolder() {
+async function pickFolder(win = currentWindow()) {
   const r = await dialog.showOpenDialog(win, { title: 'Choose or create the project folder', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] });
   return r.canceled ? null : r.filePaths[0] || null;
 }
 
 let serverUrl = null;
-async function createWindow() {
-  if (!serverMod) {
-    serverMod = await import('../server/index.mjs');
-    settingsMod = await import('../server/settings.mjs');
-    serverUrl = (await serverMod.startServer({ pickFolder })).url;
-    serverMod.setDesktopNotifier((n) => {
-      if (!win || !win.isVisible() || !win.isFocused()) desktopNotify(n);
-    });
-    ensureTray();
-    applyLoginItem();
-    if (startHidden && setting('app.runInBackground', true)) return;
-  }
+async function startDesktop() {
+  serverMod = await import('../server/index.mjs');
+  settingsMod = await import('../server/settings.mjs');
+  serverUrl = (await serverMod.startServer({ pickFolder: () => pickFolder(), capture })).url;
+  serverMod.setDesktopNotifier((n) => {
+    const focused = [...windows].find(w => w.isFocused());
+    if (!focused || (n.projectId && projectOf(focused) !== n.projectId)) desktopNotify(n);
+  });
+  ensureTray();
+  applyLoginItem();
+  const req = openRequestFrom(process.argv);
+  if (!req && startHidden && setting('app.runInBackground', true)) return;
+  await createWindow(req ? null : undefined, req);
+}
+
+async function createWindow(projectId, request) {
+  if (hiddenWindow) showWindow();
   const url = serverUrl;
   const st = readState();
   // A saved position on a monitor that is no longer connected would open the window off-screen.
@@ -135,7 +155,7 @@ async function createWindow() {
       delete st.y;
     }
   }
-  win = new BrowserWindow({
+  const win = new BrowserWindow({
     x: st.x,
     y: st.y,
     width: st.width || 1480,
@@ -156,19 +176,26 @@ async function createWindow() {
       spellcheck: false,
     },
   });
+  windows.add(win);
+  if (request) requests.set(win, request);
+  win.on('show', () => { if (hiddenWindow === win) hiddenWindow = null; });
+  win.on('focus', () => {
+    windows.delete(win);
+    windows.add(win);
+  });
   if (st.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.on('close', (e) => {
-    if (quitting || !setting('app.runInBackground', true)) return;
+    if (windows.size > 1 || quitting || !setting('app.runInBackground', true)) return;
     e.preventDefault();
-    saveState();
+    hiddenWindow = win;
     win.hide();
     if (!setting('app.backgroundHintShown', false)) {
       settingsMod?.saveSettings({ 'app.backgroundHintShown': true });
       desktopNotify({ title: 'Mindbase is still running', body: 'Automations, the heartbeat and the chat gateway keep working in the background. Quit from the tray icon.' });
     }
   });
-  for (const ev of ['resize', 'move', 'close']) win.on(ev, saveState);
+  for (const ev of ['resize', 'move', 'close']) win.on(ev, () => saveState(win));
   win.webContents.setWindowOpenHandler(({ url: target }) => {
     if (/^https?:\/\//.test(target) && !target.startsWith(url)) shell.openExternal(target);
     return { action: 'deny' };
@@ -186,34 +213,33 @@ async function createWindow() {
       e.preventDefault();
     }
   });
-  win.on('closed', () => (win = null));
-  await win.loadURL(url);
+  win.on('closed', () => windows.delete(win));
+  await win.loadURL(projectId === undefined ? url : url + '#p=' + encodeURIComponent(projectId || ''));
 }
 
 Menu.setApplicationMenu(null);
 
-ipcMain.handle('mb:titlebar', (_, { color, symbolColor }) => {
+ipcMain.handle('mb:titlebar', (event, { color, symbolColor }) => {
   try {
-    win?.setTitleBarOverlay({ color, symbolColor, height: 35 });
+    senderWindow(event)?.setTitleBarOverlay({ color, symbolColor, height: 35 });
   } catch {
     // older platforms without overlay support
   }
 });
-ipcMain.handle('mb:pick-folder', () => pickFolder());
-ipcMain.handle('mb:take-open-request', () => {
-  const r = pendingOpen;
-  pendingOpen = null;
+ipcMain.handle('mb:pick-folder', e => pickFolder(senderWindow(e)));
+ipcMain.handle('mb:take-open-request', e => {
+  const win = senderWindow(e);
+  const r = requests.get(win);
+  requests.delete(win);
   return r;
 });
-ipcMain.handle('mb:reload', () => win?.webContents.reloadIgnoringCache());
-ipcMain.handle('mb:devtools', () => win?.webContents.toggleDevTools());
+ipcMain.handle('mb:reload', e => senderWindow(e)?.webContents.reloadIgnoringCache());
+ipcMain.handle('mb:devtools', e => senderWindow(e)?.webContents.toggleDevTools());
 ipcMain.handle('mb:quit', () => ((quitting = true), app.quit()));
 ipcMain.handle('mb:login-item', () => applyLoginItem());
-ipcMain.handle('mb:new-window', () => {
-  // One workbench window per app; focusing is the closest equivalent.
-  win?.focus();
-});
-ipcMain.handle('mb:zoom', (_, delta) => {
+ipcMain.handle('mb:new-window', (_, projectId) => createWindow(typeof projectId === 'string' ? projectId : null));
+ipcMain.handle('mb:zoom', (e, delta) => {
+  const win = senderWindow(e);
   if (!win) return;
   const z = delta === 0 ? 0 : win.webContents.getZoomLevel() + delta;
   win.webContents.setZoomLevel(Math.max(-3, Math.min(4, z)));
@@ -221,11 +247,10 @@ ipcMain.handle('mb:zoom', (_, delta) => {
 
 app.on('second-instance', (_e, argv, workingDirectory) => {
   const req = openRequestFrom(argv, workingDirectory);
-  if (req) {
-    if (win) win.webContents.send('mb:open-request', req);
-    else pendingOpen = req;
-  }
-  showWindow();
+  desktopReady.then(() => {
+    if (!req && !currentWindow()?.isVisible()) return showWindow();
+    return createWindow(null, req);
+  });
 });
 app.on('window-all-closed', () => {
   if (!quitting && setting('app.runInBackground', true)) return;
@@ -237,7 +262,7 @@ app.on('before-quit', () => {
   serverMod?.shutdown();
 });
 
-app.whenReady().then(createWindow).catch((e) => {
+const desktopReady = app.whenReady().then(startDesktop).catch((e) => {
   dialog.showErrorBox('Mindbase could not start', String(e?.stack || e));
   app.quit();
 });
