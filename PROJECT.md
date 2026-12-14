@@ -93,7 +93,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - [x] Goal 2: research E (memory part) from the shared report → research/E-memory-and-agent-config.md, docs/MEMORY-RESEARCH.md
 - [x] Memory tab and plan redone: subtle palette, colour = memory space, 15 layouts in 2D and 3D (goal 7)
 - [x] Fix the 3D memory views: one copy of three.js
-- [!] P0 Push to GitHub and verify CI (no Git remote configured)
+- [~] P0 Push to GitHub and verify CI (origin/main synced with joakto-bot/Mindbase, CI pending)
 - [!] Goal 1: measure the baseline and write research/baseline.md. Stopped at the user's request. Do not start additional AI sessions in solo mode.
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
