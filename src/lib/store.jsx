@@ -1,3 +1,4 @@
+import { mergeTranscript } from '../chat/drafts.mjs';
 // App-wide state fed by the server WebSocket: projects, Claude sessions with live transcripts and streaming
 // drafts, memory and file change counters, settings, extensions and notifications.
 import { createContext, useContext, useEffect, useReducer, useCallback, useRef } from 'react';
@@ -7,6 +8,7 @@ const Ctx = createContext(null);
 
 const initial = {
   connected: false,
+  connectionVersion: 0,
   loaded: false,
   projects: [],
   apps: {},
@@ -41,7 +43,10 @@ const bump = (obj, k) => ({ ...obj, [k]: (obj[k] || 0) + 1 });
 function reducer(state, a) {
   switch (a.type) {
     case 'connected':
-      return { ...state, connected: a.value };
+      if (!a.value) return { ...state, connected: false };
+      // After a gap, fetch durable history again and discard partial streams.
+      return { ...state, connected: true, connectionVersion: state.connectionVersion + 1,
+        ...(state.connectionVersion ? { transcripts: {}, early: {}, drafts: {}, transient: {} } : {}) };
     case 'state':
       return { ...state, loaded: true, projects: a.projects, limits: a.limits ?? state.limits, accountLimits: a.accountLimits ?? state.accountLimits, apps: a.apps || state.apps, home: a.home || state.home, settings: a.settings || state.settings, version: a.version || state.version };
     case 'settings':
@@ -54,10 +59,11 @@ function reducer(state, a) {
     }
     case 'transcript': {
       // Merge items that arrived over the socket while the transcript was loading.
-      const early = (state.early[a.key] || []).filter((x) => !a.items.some((y) => y.id === x.id));
+      if (state.transcripts[a.key]) return state;
+      const early = state.early[a.key] || [];
       const early2 = { ...state.early };
       delete early2[a.key];
-      return { ...state, early: early2, transcripts: { ...state.transcripts, [a.key]: [...a.items, ...early] } };
+      return { ...state, early: early2, transcripts: { ...state.transcripts, [a.key]: mergeTranscript(a.items, early) } };
     }
     case 'item': {
       const cur = state.transcripts[a.key];
@@ -132,11 +138,11 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     refresh().catch(() => {});
     api.get('/api/explanations').then((map) => dispatch({ type: 'explanations', map })).catch(() => {});
-    connect((v) => {
+    const disconnect = connect((v) => {
       dispatch({ type: 'connected', value: v });
       if (v) refresh().catch(() => {});
     });
-    return onServerEvent((m) => {
+    const unsubscribe = onServerEvent((m) => {
       if (m.t === 'session') dispatch({ type: 'session', session: m.session });
       else if (m.t === 'item') dispatch({ type: 'item', key: m.key, item: m.item, update: !!m.update });
       else if (m.t === 'delta') dispatch({ type: 'delta', ...m });
@@ -155,6 +161,7 @@ export function StoreProvider({ children }) {
       else if (m.t === 'vscodium') window.dispatchEvent(new CustomEvent('mb-vscodium', { detail: m.status }));
       else if (m.t === 'notify') toast(`${m.title}${m.body ? `: ${m.body.slice(0, 160)}` : ''}`, 'info', { sticky: true });
     });
+    return () => { unsubscribe(); disconnect(); };
   }, [refresh, toast]);
 
   return <Ctx.Provider value={{ state, dispatch, refresh, toast, saveSettings }}>{children}</Ctx.Provider>;

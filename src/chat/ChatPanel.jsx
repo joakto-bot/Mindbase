@@ -1,7 +1,8 @@
 // Claude chat in the Claude Code idiom. Lives in the secondary side bar (where="aux") or in an editor tab
 // (where="editor"). The transcript shows plain assistant text, tool calls as status-dot lines with indented
 // results, diffs for edits, todo lists, subagent trees and permission/plan/question cards.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { composerDraft } from './drafts.mjs';
+import { useLayoutEffect, useSyncExternalStore, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { useWB } from '../workbench/wb.jsx';
@@ -13,8 +14,10 @@ import { modelMenuSections } from '../lib/modelMenu.mjs';
 import { useExtensionModes, ModeFields, defaultsFor } from './extModes.jsx';
 
 function pilotDefaults(id) {
-  const saved = JSON.parse(localStorage.getItem('pilot:' + id) || '{}');
-  return { ...saved, checks: false, target: '' };
+  let supervised = false;
+  try { supervised = JSON.parse(localStorage.getItem('pilot:' + id))?.supervised === true; }
+  catch { /* Invalid preferences must not block opening a chat. */ }
+  return { supervised, checks: false, target: '' };
 }
 
 export const MODES = [
@@ -80,14 +83,18 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
   const session = list.find((s) => s.key === key) || null;
   const [openMenu, menuEl] = useContextMenu();
 
+  const [historyError, setHistoryError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const hasHistory = !!state.transcripts[key];
   useEffect(() => {
-    if (key && !state.transcripts[key]) {
-      api
-        .get(`/api/projects/${project.id}/sessions/${key}/transcript`)
-        .then((items) => dispatch({ type: 'transcript', key, items }))
-        .catch(() => setKey(null));
-    }
-  }, [key, project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    setHistoryError('');
+    if (!key || hasHistory) return;
+    let active = true;
+    api.get(`/api/projects/${project.id}/sessions/${key}/transcript`)
+      .then(items => { if (active) dispatch({ type: 'transcript', key, items }); })
+      .catch(e => { if (active) setHistoryError(e.message); });
+    return () => { active = false; };
+  }, [key, project.id, hasHistory, retry, state.connectionVersion, dispatch]);
   useEffect(() => {
     if (inEditor && session && tab.title !== session.title) wb.updateTab(tab.id, { title: session.title });
   }, [inEditor, session?.title]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,8 +150,9 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
         {!inEditor && <IconBtn icon="link-external" title="Open in Editor" disabled={!session} onClick={openInEditor} />}
         <IconBtn icon="ellipsis" title="More Actions" onClick={moreMenu} />
       </div>
+      {historyError && <div role="alert">Could not load chat history. {historyError} <button onClick={() => setRetry(n => n + 1)}>Retry</button></div>}
       <Transcript project={project} session={session} onSession={setKey} items={key ? state.transcripts[key] : []} draft={key ? state.drafts[key] : null} transient={key ? state.transient[key] : null} />
-      <Composer project={project} session={session} onSession={setKey} slash={session?.slashCommands?.length ? session.slashCommands : list.find((s) => s.slashCommands?.length)?.slashCommands || []} where={where} />
+      <Composer key={JSON.stringify([project.id, key, tab?.id])} chatKey={key} panel={tab?.id || where} project={project} session={session} onSession={setKey} slash={session?.slashCommands?.length ? session.slashCommands : list.find((s) => s.slashCommands?.length)?.slashCommands || []} where={where} />
       {menuEl}
     </div>
   );
@@ -863,20 +871,36 @@ function Permission({ project, session, req }) {
 
 // ---------- composer ----------
 
-let fileCache = { projectId: null, at: 0, list: [] };
-async function projectFiles(projectId) {
-  if (fileCache.projectId === projectId && Date.now() - fileCache.at < 30000) return fileCache.list;
-  const r = await api.get(`/api/projects/${projectId}/filelist`);
-  fileCache = { projectId, at: Date.now(), list: r.files || r };
-  return fileCache.list;
+const consumedSeeds = new WeakSet();
+const fileRequests = new Map();
+function projectFiles(projectId) {
+  if (fileRequests.has(projectId)) return fileRequests.get(projectId);
+  const request = api.get(`/api/projects/${projectId}/filelist`)
+    .then(result => {
+      setTimeout(() => fileRequests.delete(projectId), 30000);
+      return result.files || result;
+    })
+    .catch(error => {
+      fileRequests.delete(projectId);
+      throw error;
+    });
+  fileRequests.set(projectId, request);
+  return request;
 }
 
-function Composer({ project, session, slash, onSession, where }) {
+function Composer({ chatKey, panel, project, session, slash, onSession, where }) {
   const { state, toast } = useStore();
   const wb = useWB();
   const [mode, setMode] = useState('chat');
-  const [text, setText] = useState('');
-  const [attach, setAttach] = useState([]);
+  const draft = composerDraft(project.id, chatKey, panel);
+  const { text, attach, busy, uploading } = useSyncExternalStore(draft.subscribe, draft.read);
+  const setText = draft.text;
+  const setAttach = draft.files;
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [pilot, setPilot] = useState(() => pilotDefaults(project.id));
   const [diagnostics, setDiagnostics] = useState(null);
   const inspectProject = async () => {
@@ -894,7 +918,6 @@ function Composer({ project, session, slash, onSession, where }) {
   const [popup, setPopup] = useState(null); // { kind: 'slash'|'file', items, sel, start }
   const [showModel, setShowModel] = useState(false);
   const { data: providers } = useProviders();
-  const [busy, setBusy] = useState(false);
   const ta = useRef(null);
   const [openMenu, menuEl] = useContextMenu();
 
@@ -918,10 +941,11 @@ function Composer({ project, session, slash, onSession, where }) {
   // seeds from commands and other views: { text, mode, attach }
   useEffect(() => {
     const s = wb.composerSeed;
-    if (!s || (where === 'editor' && wb.layout.aux)) return;
+    if (!s || where !== 'aux' || consumedSeeds.has(s)) return;
+    consumedSeeds.add(s);
     if (s.mode) setMode(s.mode);
     if (s.route) saveOpts({ ...opts, route: s.route });
-    if (s.text) setText(s.text);
+    if (s.text) setText(text ? text + '\n' + s.text : s.text);
     if (s.attach) setAttach((a) => (a.includes(s.attach) ? a : [...a, s.attach]));
     setTimeout(() => ta.current?.focus(), 30);
   }, [wb.composerSeed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -941,7 +965,9 @@ function Composer({ project, session, slash, onSession, where }) {
     if (session) api.put(`/api/projects/${project.id}/sessions/${session.key}`, { options: next }).catch(() => {});
   };
 
+  const popupRequest = useRef(0);
   const updatePopup = async (value, caret) => {
+    const request = ++popupRequest.current;
     if (value.startsWith('/') && !value.includes(' ') && slash.length) {
       const q = value.slice(1).toLowerCase();
       const items = slash.filter((c) => c.toLowerCase().includes(q)).slice(0, 40).map((c) => ({ id: c, label: `/${c}` }));
@@ -951,7 +977,9 @@ function Composer({ project, session, slash, onSession, where }) {
     const m = /(^|\s)@([^\s@]*)$/.exec(before);
     if (m) {
       const q = m[2].toLowerCase();
+      setPopup(null);
       const files = await projectFiles(project.id).catch(() => []);
+      if (request !== popupRequest.current || ta.current?.value !== value) return;
       const items = files
         .filter((f) => f.toLowerCase().includes(q))
         .sort((a, b) => baseName(a).toLowerCase().indexOf(q) - baseName(b).toLowerCase().indexOf(q) || a.length - b.length)
@@ -974,19 +1002,16 @@ function Composer({ project, session, slash, onSession, where }) {
 
   const submit = async () => {
     if (busy || !canSend) return;
-    setBusy(true);
     try {
       const refs = attach.length ? `\n\nFiles I am referring to (read them as needed):\n${attach.map((f) => `- ${f}`).join('\n')}` : '';
       const modeOptions = mode === 'autopilot' ? pilot : mode === 'loop' ? loop : mode === 'research' ? research : extMode ? extVals : {};
-      const m = await api.post(`/api/projects/${project.id}/send`, { key: session?.key, text: text.trim() ? text + refs : refs.trim(), mode, modeOptions, options: opts });
+      const m = await draft.send(() => api.post(`/api/projects/${project.id}/send`, { key: chatKey, text: text.trim() ? text + refs : refs.trim(), mode, modeOptions, options: opts }));
+      if (!m || !mounted.current) return;
       if (!session || session.key !== m.key) onSession(m.key);
-      setText('');
-      setAttach([]);
       if (mode !== 'chat') setMode('chat');
     } catch (e) {
       toast(e.message, 'error');
     } finally {
-      setBusy(false);
       ta.current?.focus();
     }
   };
@@ -1027,7 +1052,7 @@ function Composer({ project, session, slash, onSession, where }) {
   const interrupt = () => api.post(`/api/projects/${project.id}/sessions/${session.key}/interrupt`).catch((e) => toast(e.message, 'error'));
   const stopLoop = () => api.post(`/api/projects/${project.id}/sessions/${session.key}/stop-loop`).catch((e) => toast(e.message, 'error'));
   // Multi with an empty message works on the open PROJECT.md tasks
-  const canSend = mode === 'autopilot' ? !!text.trim() && pilot.checks && !running : mode === 'loop' ? !!loop.goal.trim() : !!(text.trim() || attach.length) || (opts.route === 'multi' && mode === 'chat' && project.kind !== 'quick');
+  const canSend = !uploading && (!chatKey || !!session) && (mode === 'autopilot' ? !!text.trim() && pilot.checks && !running : mode === 'loop' ? !!loop.goal.trim() : !!(text.trim() || attach.length) || (opts.route === 'multi' && mode === 'chat' && project.kind !== 'quick'));
 
   const perm = PERMS.find((p) => p.id === opts.permissionMode) || PERMS[1];
   const effort = EFFORTS.find((x) => x.id === opts.effort);
@@ -1057,19 +1082,22 @@ function Composer({ project, session, slash, onSession, where }) {
     imgs.forEach((it) => {
       const file = it.getAsFile();
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const data = String(reader.result).split(',')[1] || '';
-        api
-          .post(`/api/projects/${project.id}/paste-image`, { data, ext: file.type })
-          .then((r) => setAttach((a) => (a.includes(r.path) ? a : [...a, r.path])))
-          .catch((err) => toast(`Could not attach the image: ${err.message}`, 'error'));
-      };
-      reader.readAsDataURL(file);
+      draft.upload(async () => {
+        const url = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reader.onabort = () => reject(new Error('Image read failed'));
+          reader.readAsDataURL(file);
+        });
+        const data = String(url).split(',')[1] || '';
+        const result = await api.post(`/api/projects/${project.id}/paste-image`, { data, ext: file.type });
+        return result.path;
+      }).catch(err => toast(`Could not attach the image: ${err.message}`, 'error'));
     });
   };
   const attachFile = async () => {
-    const files = await projectFiles(project.id).catch(() => []);
+    const files = await projectFiles(project.id).catch(e => toast(e.message, 'error'));
+    if (!files || !mounted.current) return;
     const f = await wb.pick(
       files.slice(0, 5000).map((x) => ({ id: x, label: baseName(x), description: x, icon: 'file' })),
       { placeholder: 'Attach a file from the project' },
@@ -1101,7 +1129,8 @@ function Composer({ project, session, slash, onSession, where }) {
             onChange={e => {
               const supervised = e.target.value === 'supervised';
               setPilot({...pilot, supervised});
-              localStorage.setItem('pilot:' + project.id, JSON.stringify({supervised}));
+              try { localStorage.setItem('pilot:' + project.id, JSON.stringify({supervised})); }
+              catch { toast('Could not save supervision preference.', 'error'); }
             }}>
             <option value="auto">Autopilot</option>
             <option value="supervised">Supervised</option>
@@ -1207,6 +1236,8 @@ function Composer({ project, session, slash, onSession, where }) {
         )}
         <textarea
           ref={ta}
+          readOnly={busy}
+          aria-busy={busy || !!uploading}
           rows={1}
           value={text}
           onChange={(e) => {
@@ -1215,7 +1246,7 @@ function Composer({ project, session, slash, onSession, where }) {
           }}
           onKeyDown={onKey}
           onPaste={onPasteImages}
-          onBlur={() => setTimeout(() => setPopup(null), 150)}
+          onBlur={() => { ++popupRequest.current; setTimeout(() => setPopup(null), 150); }}
           placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe the task; the lead agent starts sub-agents for parallel parts (empty: the open PROJECT.md tasks)' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
           aria-label="Message the AI"
         />
@@ -1253,6 +1284,7 @@ function Composer({ project, session, slash, onSession, where }) {
             <span>{effort?.label || 'Effort'}</span>
           </button>
           <div className="send-group">
+            {!!uploading && <span role="status">Attaching images ({uploading})?</span>}
             {running && (
               <button className="send stop" title="Stop (Esc)" aria-label="Stop" onClick={interrupt}>
                 <I name="debug-stop" />

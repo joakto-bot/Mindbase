@@ -90,20 +90,25 @@ export function WorkbenchProvider({ children }) {
   const restored = useRef(false);
 
   // ---------- project ----------
+  const projectRequest = useRef(0);
   const reloadProject = useCallback(async () => {
+    const request = ++projectRequest.current;
     if (!projectId) return setProject(null);
     try {
       const p = await api.get(`/api/projects/${projectId}`);
+      if (request !== projectRequest.current) return;
       setProject(p);
-      api.get(`/api/projects/${projectId}/sessions`).then((list) => dispatch({ type: 'sessions', projectId, list }));
+      const list = await api.get(`/api/projects/${projectId}/sessions`);
+      if (request === projectRequest.current) dispatch({ type: 'sessions', projectId, list });
     } catch (e) {
-      setProject(null);
+      if (request !== projectRequest.current) return;
+      setProject(current => current?.id === projectId ? current : null);
       if (state.loaded) toast(e.message, 'error');
     }
   }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     reloadProject();
-  }, [reloadProject, state.projectVersion[projectId]]);
+  }, [reloadProject, state.projectVersion[projectId], Math.max(1, state.connectionVersion)]);
   useEffect(() => {
     // the project vanished from the registry (removed elsewhere)
     if (state.loaded && projectId && !state.projects.some((p) => p.id === projectId)) setProjectId(null);
@@ -114,6 +119,8 @@ export function WorkbenchProvider({ children }) {
       if (id === projectId) return;
       localStorage.setItem('mb-project', id || '');
       restored.current = false;
+      ++projectRequest.current;
+      setProject(null);
       setProjectId(id);
       if (id) {
         const recent = [id, ...(state.settings.recentProjects || []).filter((x) => x !== id)].slice(0, 12);
@@ -421,14 +428,15 @@ export function WorkbenchProvider({ children }) {
     try {
       const p = await api.get('/api/projects/quick');
       setQuickChat(p);
-      api.get('/api/projects/quick/sessions').then((list) => dispatch({ type: 'sessions', projectId: 'quick', list }));
+      const list = await api.get('/api/projects/quick/sessions');
+      dispatch({ type: 'sessions', projectId: 'quick', list });
     } catch {
       // the server is restarting; the next state event retries
     }
   }, [dispatch]);
   useEffect(() => {
     reloadQuickChat();
-  }, [reloadQuickChat, state.projectVersion.quick]);
+  }, [reloadQuickChat, state.projectVersion.quick, Math.max(1, state.connectionVersion)]);
   const chatScope = project ? chatScopeState : 'quick';
   const chatProject = chatScope === 'quick' ? quickChat : project;
   const setChatScope = useCallback((sc) => {

@@ -74,6 +74,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
+- [x] Isolate chat drafts, protect pending sends and recover chat history after reconnect
 - [x] Enforce Autopilot budgets after blocked turns and on resume
 - [x] Restore Multi delegation for ChatGPT projects
 - [x] Handle skill picker failures and keep Send now manual
@@ -97,6 +98,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-14: Improved chat drafts, attachment handling, reconnect recovery and project switching. Build, 152 tests and Electron chat smoke checks passed.
 - 2026-12-14: Fixed Autopilot budget checks after blocked turns and on resume. All 145 tests passed.
 - 2026-12-14: Trimmed startup memory, fixed Windows BOM parsing and Polish context recall. Full benchmark savings still unmeasured.
 - 2026-12-14: Restored normal queuing for progress questions. Only Send now promotes a queued message.

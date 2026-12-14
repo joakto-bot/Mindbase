@@ -18,8 +18,7 @@ export const api = {
 };
 
 const listeners = new Set();
-let socket = null;
-let retry = 0;
+
 
 export function onServerEvent(fn) {
   listeners.add(fn);
@@ -27,24 +26,33 @@ export function onServerEvent(fn) {
 }
 
 export function connect(onStatus) {
-  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-  socket = new WebSocket(url);
-  socket.onopen = () => {
-    retry = 0;
-    onStatus?.(true);
-  };
-  socket.onmessage = (e) => {
-    let msg;
-    try {
-      msg = JSON.parse(e.data);
-    } catch {
-      return;
-    }
-    for (const fn of listeners) fn(msg);
-  };
-  socket.onclose = () => {
-    onStatus?.(false);
-    retry = Math.min(retry + 1, 6);
-    setTimeout(() => connect(onStatus), 500 * retry);
+  let socket, timer, retry = 0;
+  function open() {
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    socket = new WebSocket(url);
+    socket.onopen = () => {
+      retry = 0;
+      onStatus?.(true);
+    };
+    socket.onmessage = (e) => {
+      let msg;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      for (const fn of listeners) fn(msg);
+    };
+    socket.onclose = () => {
+      onStatus?.(false);
+      retry = Math.min(retry + 1, 6);
+      timer = setTimeout(open, 500 * retry);
+    };
+  }
+  open();
+  return () => {
+    clearTimeout(timer);
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
   };
 }
