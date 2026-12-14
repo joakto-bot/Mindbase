@@ -1,5 +1,5 @@
 // Projects: registry, per-project config, PROJECT.md template and parser.
-import { existsSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync, statSync, readFileSync, lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -251,7 +251,10 @@ export function setTaskStatus(id, line, expectText, status) {
 export function addPlanItem(id, { kind, text, goalLine }) {
   const clean = String(text || '').trim();
   if (!clean) throw httpError(400, 'Empty entry');
-  const { text: src } = readPlan(id);
+  return writePlanText(id, insertPlanItem(readPlan(id).text, kind, clean, goalLine));
+}
+
+function insertPlanItem(src, kind, clean, goalLine) {
   const rows = src.split(/\r?\n/);
   const findSection = (kind) => rows.findIndex((r) => /^## /.test(r.trim()) && sectionIs(r.trim().slice(3).toLowerCase(), kind));
   const sectionEnd = (start) => {
@@ -273,7 +276,35 @@ export function addPlanItem(id, { kind, text, goalLine }) {
     while (i < rows.length && /^\s+[-*] /.test(rows[i])) i++;
     rows.splice(i, 0, `  - [ ] ${clean}`);
   }
-  return writePlanText(id, rows.join('\n'));
+  return rows.join(src.includes('\r\n') ? '\r\n' : '\n');
+}
+
+export function saveAgentTasks(project, reply, marker) {
+  if (!marker || project.kind === 'quick') return;
+  const lines = reply.trimEnd().split(/\r?\n/);
+  const start = lines.lastIndexOf(marker);
+  if (start < 0) return;
+  const entries = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.trim()) continue;
+    if (!line.startsWith('- [ ] ')) break;
+    entries.push(line);
+  }
+  if (!entries.length || entries.length > 100 || entries.some(line => !/^- \[ \] \S.{0,999}$/.test(line))) {
+    throw new Error('Invalid project task list');
+  }
+  const file = join(project.dir, 'PROJECT.md');
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error('Expected a regular PROJECT.md file');
+  const src = stat ? readFileSync(file, 'utf8') : '';
+  const plan = parsePlan(src);
+  const known = new Set([...plan.tasks, ...plan.goals.flatMap(g => g.tasks)].map(t => t.text));
+  const added = [...new Set(entries.map(line => line.slice(6).trim()))].filter(t => !known.has(t));
+  if (added.length) {
+    const updated = insertPlanItem(src, 'task', added.join(src.includes('\r\n') ? '\r\n- [ ] ' : '\n- [ ] '));
+    writeFileSync(file, updated, 'utf8');
+  }
+  return added.length;
 }
 
 export function httpError(status, message) {
