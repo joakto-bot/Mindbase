@@ -1,3 +1,4 @@
+import { priorityQuestion, statusQuestion, shouldPick, pickerWarning } from './chat-priority.mjs';
 // AI chat sessions, driven from the UI. With Claude (subscription or an API provider) there is one `claude -p`
 // stream-json process per conversation: the user's own Claude Code with full CLI quality. With another signed-in
 // app (Codex, Gemini CLI, Copilot CLI, Qwen Code) engines.mjs runs one headless process per turn and its events
@@ -95,6 +96,7 @@ function meta(s) {
     slashCommands: s.init?.slash_commands || [],
     model: s.init?.model || null,
     pick: s.pick || null,
+    pickFailed: !!s.pickFailed,
     route: s.options?.route || null, // 'auto' | 'multi' | null: the orchestrator picks the model (router.mjs)
     contextQuery: s.contextQuery,
     stickyRoute: s.stickyRoute || null,
@@ -206,6 +208,7 @@ function loadOrCreate(projectId, key) {
     pending: new Map(),
     loop: stored?.loop?.pilot ? { ...stored.loop, active: false } : null,
     pick: stored?.pick || null,
+    pickFailed: !!stored?.pickFailed,
     contextQuery: stored?.contextQuery,
     stickyRoute: stored?.stickyRoute || null,
     autoPick: stored?.autoPick || null,
@@ -536,6 +539,7 @@ function onResult(s, ev) {
     costUsd: ev.total_cost_usd,
     errors: ev.errors || null,
   });
+  s.chatInFlight = false;
   const text = s.turnText;
   s.turnText = '';
   s.status = 'idle';
@@ -567,7 +571,7 @@ function onResult(s, ev) {
     return;
   } else if (s.queue.length) {
     const next = s.queue.shift();
-    sendRaw(s, next.text);
+    sendRaw(s, !s.loop?.active && s.options.route !== 'multi' && statusQuestion(next.text) ? statusPrompt(next.text) : next.text);
   } else if (s.loop?.active) {
     if (text.includes(DONE_TOKEN)) {
       s.loop.active = false;
@@ -876,6 +880,7 @@ async function sendRaw(s, text, { retry = false } = {}) {
     const gap = missedTurns(s, 'claude');
     if (gap) content = `Meanwhile this conversation continued on another AI app:\n${gap}\n\n---\n\n${text}`;
   }
+  s.chatInFlight = true;
   write(s, { type: 'user', message: { role: 'user', content } });
 }
 
@@ -1004,6 +1009,10 @@ async function startEngineTurn(s, text, prov) {
   }
 }
 
+function statusPrompt(text) {
+  return text + '\n\nAnswer this progress question immediately in the same language using the conversation so far. Summarize actions, verified changes and blockers. Do not call tools or continue work in this reply.';
+}
+
 // Public: send a message from the UI. Creates the session when key is missing.
 export function send(projectId, key, body) {
   const s = loadOrCreate(projectId, key);
@@ -1018,6 +1027,10 @@ export function send(projectId, key, body) {
     if (mode !== 'chat') throw httpError(409, s.status === 'waiting' ? 'The chat is waiting for a usage limit to reset. Resume or cancel the wait first.' : 'The AI is still working. Wait or stop it.');
     const it = addItem(s, { kind: 'user', text, mode, queued: true });
     s.queue.push({ id: it.id, text });
+    if (priorityQuestion(s, text) && (s.engineRun || s.chatInFlight && s.proc)) {
+      sendQueuedNow(projectId, s.key, it.id);
+      return meta(s);
+    }
     emitMeta(s);
     return meta(s);
   }
@@ -1063,6 +1076,7 @@ export function send(projectId, key, body) {
   } else if (mode === 'autopilot') prompt = pilotPrompt(s.loop);
   else prompt = composePrompt(mode, text, mo);
   addItem(s, { kind: 'user', text: mode === 'chat' || mode === 'plan' ? text : prompt, mode, shown: text });
+  if (mode === 'chat' && !multi && statusQuestion(text)) prompt = statusPrompt(text);
   startTurn(s, prompt, mode === 'loop' ? `${mo.goal}\n${mo.doneWhen || ''}\n${text}` : text, !!body.repick);
   persistIndex(getProject(projectId));
   return meta(s);
@@ -1072,6 +1086,7 @@ export function send(projectId, key, body) {
 // request), before the first turn that needs it.
 async function startTurn(s, prompt, task, repick) {
   if (!s.contextQuery || repick || s.loop?.pilot) s.contextQuery = String(task || '').slice(0, 500);
+  s.chatInFlight = false;
   let engine = false;
   if (s.options.route === 'auto') await autoRoute(s, task, repick).catch(() => {});
   else if (s.options.route === 'multi' && !s.parent) leadRoute(s);
@@ -1080,7 +1095,7 @@ async function startTurn(s, prompt, task, repick) {
   } catch {
     // sendRaw reports a missing provider
   }
-  if (s.options.autoPick && !engine && (!s.pick || repick)) {
+  if (!engine && shouldPick(s, task, repick)) {
     s.status = 'running';
     broadcast({ t: 'transient', key: s.key, text: 'Choosing skills and plugins for this task…' });
     emitMeta(s);
@@ -1088,10 +1103,12 @@ async function startTurn(s, prompt, task, repick) {
       const p = getProject(s.projectId);
       const info = p.kind === 'quick' ? 'Quick Chat (no project)' : `${p.name}: ${parsePlan(readText(join(p.dir, 'PROJECT.md'))).mainGoal || ''}`;
       s.pick = await pickForTask(task, info, { projectId: s.projectId });
+      s.pickFailed = false;
       const parts = [s.pick.skills.length ? `skills: ${s.pick.skills.join(', ')}` : 'no library skills', s.pick.plugins.length ? `plugins: ${s.pick.plugins.join(', ')}` : 'no plugins'];
       addItem(s, { kind: 'note', tone: 'info', pick: s.pick, text: `Auto-picked ${parts.join('; ')}.${s.pick.why ? ` ${s.pick.why}` : ''}` });
     } catch (e) {
-      addItem(s, { kind: 'note', tone: 'warn', text: `Auto-pick failed (${e.message}). Using the project's own skills and plugins.` });
+      s.pickFailed = true;
+      addItem(s, { kind: 'note', tone: 'warn', text: pickerWarning(e) });
       s.pick = null;
     }
   }
@@ -1148,6 +1165,7 @@ async function autoRoute(s, task, repick) {
 export function repick(projectId, key) {
   const s = loadOrCreate(projectId, key);
   s.pick = null;
+  s.pickFailed = false;
   s.stickyRoute = null;
   s.contextQuery = '';
   emitMeta(s);
