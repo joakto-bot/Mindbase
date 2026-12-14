@@ -22,7 +22,7 @@ import { multiLead, askOrchestrator, orchestratorEntry, describeModels, routePro
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 
-import { advance, budgetStatus, pilotPrompt } from './autopilot.mjs';
+import { advance, budgetStatus, writerStopReason, pilotPrompt } from './autopilot.mjs';
 import { snapshot } from './checkpoints.mjs';
 import { recordUse, maybeLearn } from './skilllearn.mjs';
 import { recordUsage, turnModels } from './usage.mjs';
@@ -1680,7 +1680,6 @@ function pausePilot(s, reason) {
 
 async function continuePilot(s, blocked) {
   const run = s.loop;
-  if (blocked) return pausePilot(s, 'The writer needs attention.');
   const p = getProject(s.projectId);
   const phase = run.phase;
   const controller = s.pilotController = new AbortController();
@@ -1696,22 +1695,31 @@ async function continuePilot(s, blocked) {
         note('At least 80% of writer budget used ? ' + name);
       }
     }
-    if (run.unmetered || (budget.reached && budget.reached !== 'turns')) {
+    async function stopAtBudget(reason) {
+      run.exhausted = true;
       const cp = await snapshot(p, 'Autopilot budget stop');
       if (controller.signal.aborted) return;
       if (cp) addItem(s, {kind:'checkpoint', commit:cp.commit});
-      run.exhausted = true;
-      return pausePilot(s, (run.unmetered ? 'Usage unavailable' : budget.reached + ' budget reached') + (cp ? '' : ' ? checkpoint failed'));
+      return pausePilot(s, reason + (cp ? '' : ' ? checkpoint failed'));
     }
+    const reason = writerStopReason(run, budget);
+    // Allow checks and review to finish on the last permitted turn.
+    if (reason && (blocked || run.unmetered || budget.reached !== 'turns')) return await stopAtBudget(reason);
+    if (blocked) return pausePilot(s, 'The writer needs attention.');
     await advance(run, p, s.options, controller.signal, note);
     if (controller.signal.aborted) return;
+    if (!run.finished) {
+      run.iter++;
+      const stop = writerStopReason(run);
+      if (stop) return await stopAtBudget(stop);
+    }
     s.pilotController = null;
     if (run.supervised && (run.finished || phase === 'spec' || phase === 'plan')) {
       run.approval = run.finished ? 'milestone' : phase;
       if (run.finished) {
         run.finished = false;
         addItem(s, {kind:'checkpoint', commit:run.previous});
-      } else run.iter++;
+      }
       return pausePilot(s, 'Approve ' + run.approval + ' to continue');
     }
     if (run.finished) {
@@ -1722,11 +1730,6 @@ async function continuePilot(s, blocked) {
       persistIndex(p);
       afterLaneTurn(s);
       return;
-    }
-    run.iter++;
-    if (run.iter > run.max || run.turns >= run.max || budgetStatus(run).reached === 'time') {
-      run.exhausted = true;
-      return pausePilot(s, 'Run budget reached');
     }
     await sendPilotStep(s);
   } catch (e) {
@@ -1745,7 +1748,7 @@ export function resumePilot(projectId, key, approval) {
   const s = loadOrCreate(projectId, key);
   if (s.projectId !== projectId || !s.loop?.pilot || s.loop.finished || ['running','permission','waiting'].includes(s.status)) throw httpError(409, 'No paused Autopilot run');
   if (getSettings()['checkpoints.enabled'] === false) throw httpError(409, 'Enable checkpoints to resume');
-  if (s.loop.iter > s.loop.max || s.loop.exhausted) throw httpError(409, 'Repair limit reached. Start a new run.');
+  if (s.loop.iter > s.loop.max || s.loop.exhausted) throw httpError(409, 'Run limit reached. Start a new run.');
   if (s.loop.approval && approval !== s.loop.approval) throw httpError(409, 'Explicit approval required');
   if (s.loop.approval === 'milestone') {
     delete s.loop.approval;
@@ -1756,8 +1759,8 @@ export function resumePilot(projectId, key, approval) {
     afterLaneTurn(s);
     return meta(s);
   }
-  if (s.loop.turns >= s.loop.max) throw httpError(409, 'Turn budget reached. Start a new run.');
-  if (Date.now() - s.loop.started >= (s.loop.minutes || 60) * 60000) throw httpError(409, 'Time budget reached. Start a new run.');
+  const stop = writerStopReason(s.loop);
+  if (stop) throw httpError(409, stop + '. Start a new run.');
   s.loop.active = true;
   delete s.loop.approval;
   s.options.permissionMode = 'default';

@@ -3,8 +3,21 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { budgetStatus, advance, repair, visualIssues } from './autopilot.mjs';
+import { budgetStatus, writerStopReason, advance, repair, visualIssues } from './autopilot.mjs';
 import { snapshot, timeline } from './checkpoints.mjs';
+
+test('resuming a blocked writer respects usage and the original run limits', () => {
+  const run = { started: Date.now(), minutes: 1, iter: 2, turns: 2, max: 4, tokenLimit: 100, usdLimit: 5 };
+  assert.equal(writerStopReason(run), null);
+  for (const [change, reason] of [
+    [{ unmetered: true }, 'Usage unavailable'],
+    [{ tokens: 101 }, 'tokens budget reached'],
+    [{ usd: 5 }, 'USD budget reached'],
+    [{ turns: 4 }, 'turns budget reached'],
+    [{ started: run.started - 60000 }, 'time budget reached'],
+    [{ iter: 5 }, 'Iteration budget reached'],
+  ]) assert.equal(writerStopReason({ ...run, ...change }), reason);
+});
 
 test('pilot runs checks, repairs a finding and gets independent review of the revised patch', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'pilot test '));

@@ -18,6 +18,13 @@ export function budgetStatus(run, now = Date.now()) {
   };
 }
 
+export function writerStopReason(run, budget = budgetStatus(run)) {
+  if (run.unmetered) return 'Usage unavailable';
+  if (budget.reached) return budget.reached + ' budget reached';
+  if (run.iter > run.max) return 'Iteration budget reached';
+  return null;
+}
+
 export function pilotPrompt(run) {
   const step = {
     spec: 'Read the project. State scope and verifiable acceptance criteria. No edits.',
