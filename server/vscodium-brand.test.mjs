@@ -35,9 +35,9 @@ test('VSCodium gets the Mindbase name and logo, and keeps its working names', ()
     const ico = readFileSync(join(dir, 'resources/server/favicon.ico'));
     assert.deepEqual([...ico.subarray(0, 4)], [0, 0, 1, 0], 'favicon is an icon file');
     assert.deepEqual([...readFileSync(join(dir, 'resources/server/code-512.png')).subarray(1, 4)], [0x50, 0x4e, 0x47], 'PNG');
-    assert.match(readFileSync(join(dir, 'out/media/code-icon.svg'), 'utf8'), /M7 23 V9 L16 18 L25 9 V23/);
+    assert.match(readFileSync(join(dir, 'out/media/code-icon.svg'), 'utf8'), /M7 34L50 12/);
     assert.match(readFileSync(join(dir, 'out/media/letterpress-dark.svg'), 'utf8'), /opacity="0.3"/);
-    assert.match(readFileSync(join(dir, 'out/vs/workbench/browser/parts/editor/media/letterpress-light.svg'), 'utf8'), /M7 23/);
+    assert.match(readFileSync(join(dir, 'out/vs/workbench/browser/parts/editor/media/letterpress-light.svg'), 'utf8'), /M7 34L50 12/);
     const wb = readFileSync(join(dir, 'out/vs/code/browser/workbench/workbench.js'), 'utf8');
     assert.equal(wb, 'else r_={nameShort:"Mindbase",nameLong:"Mindbase Code",applicationName:"codium",dataFolderName:".vscode-oss"}', 'bundled product names');
     assert.match(readFileSync(join(dir, 'out/server-main.js'), 'utf8'), /nameShort:"Mindbase",nameLong:"Mindbase Code",applicationName:"codium"/);

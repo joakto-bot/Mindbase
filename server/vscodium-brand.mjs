@@ -7,13 +7,13 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const BRAND = { nameShort: 'Mindbase', nameLong: 'Mindbase Code', version: 3 };
+export const BRAND = { nameShort: 'Mindbase', nameLong: 'Mindbase Code', version: 4 };
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'brand');
 
 // The Mindbase mark (public/favicon.svg) as a one-colour watermark, like VS Code's letterpress.
 function letterpress(fill, opacity) {
   const o = opacity == null ? '' : ` opacity="${opacity}"`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 32 32"><g${o}><path d="M7 23 V9 L16 18 L25 9 V23" fill="none" stroke="${fill}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><g fill="${fill}"><circle cx="7" cy="23" r="2.6"/><circle cx="7" cy="9" r="2.6"/><circle cx="25" cy="9" r="2.6"/><circle cx="25" cy="23" r="2.6"/><circle cx="16" cy="18" r="3.4"/></g></g></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 100 100"><g${o} fill="${fill}"><path d="M7 62l43 21 43-21v12L50 95 7 74Z"/><path d="M7 42l43 21 43-21v12L50 75 7 54Z"/><path fill-rule="evenodd" d="M7 34L50 12l43 22-43 21Zm25 0 18 9 18-9-18-9Z"/></g></svg>\n`;
 }
 const LETTERPRESS = {
   'letterpress-dark.svg': letterpress('#B2B2B2', 0.3),
