@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub Repo"
+  short_description: "Improve GitHub About, README and first-run guidance"
+  default_prompt: "Use $github-repo to explain what sets this project apart and verify its quick start."
