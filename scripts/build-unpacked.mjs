@@ -65,7 +65,7 @@ const dropLock = () => { try { if (Number(readFileSync(LOCK, 'utf8')) === proces
 
 function run(cmd, cmdArgs) {
   log(`> ${cmd} ${cmdArgs.join(' ')}`);
-  const r = spawnSync(cmd, cmdArgs, { cwd: ROOT, stdio: 'inherit', shell: true });
+  const r = spawnSync(cmd, cmdArgs, { cwd: ROOT, stdio: 'inherit', shell: true, windowsHide: true });
   if (r.status !== 0) throw new Error(`${cmd} ${cmdArgs.join(' ')} failed with code ${r.status}`);
 }
 

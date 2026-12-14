@@ -121,7 +121,7 @@ function Terminals({ visible }) {
   );
 }
 
-function XTerm({ id, visible }) {
+export function XTerm({ id, visible }) {
   const { state } = useStore();
   const host = useRef(null);
   const term = useRef(null);

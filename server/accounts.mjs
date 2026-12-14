@@ -1,9 +1,10 @@
 // Subscription accounts: AI apps you sign in to with a paid (or free) plan instead of an API key.
 // Each one is a command-line agent installed on this computer: Claude Code, OpenAI Codex (ChatGPT plan),
 // Gemini CLI (Google account), GitHub Copilot CLI and Qwen Code. Mindbase never sees the password or token:
-// signing in, out and switching accounts runs the app's own login in a console window, and the status is read
+// signing in, out and switching accounts runs the app's own login in the background, and the status is read
 // from the app (or from the credentials file it keeps in the user's home folder).
-import { execFile, spawn } from 'node:child_process';
+import { createTerminal } from './terminal.mjs';
+import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,7 +28,7 @@ export const ACCOUNTS = {
     plan: 'Claude Pro or Max',
     cli: 'claude',
     npm: '@anthropic-ai/claude-code',
-    login: { cmd: 'claude auth login --claudeai', hint: 'A browser window opens. Sign in to claude.ai, then close this window.' },
+    login: { cmd: 'claude auth login --claudeai', hint: 'A browser window opens. Sign in to claude.ai.' },
     logout: { run: ['auth', 'logout'] },
     switchCmd: 'claude auth logout & claude auth login --claudeai',
   },
@@ -37,7 +38,7 @@ export const ACCOUNTS = {
     plan: 'ChatGPT Plus, Pro, Business or Edu',
     cli: 'codex',
     npm: '@openai/codex',
-    login: { cmd: 'codex login', hint: 'A browser window opens. Choose Sign in with ChatGPT, then close this window.' },
+    login: { cmd: 'codex login', hint: 'A browser window opens. Choose Sign in with ChatGPT.' },
     logout: { run: ['logout'] },
     switchCmd: 'codex logout & codex login',
   },
@@ -47,7 +48,7 @@ export const ACCOUNTS = {
     plan: 'a Google account (free daily quota) or Google AI Pro or Ultra',
     cli: 'gemini',
     npm: '@google/gemini-cli',
-    login: { cmd: 'gemini', hint: 'Choose Login with Google and finish in the browser. Then type /quit and close this window.' },
+    login: { cmd: 'gemini', hint: 'Choose Login with Google and finish in the browser. Then type /quit.' },
     logout: { files: ['.gemini/oauth_creds.json', '.gemini/google_accounts.json'] },
   },
   copilot: {
@@ -56,8 +57,8 @@ export const ACCOUNTS = {
     plan: 'GitHub Copilot Pro, Pro+, Business or Enterprise',
     cli: 'copilot',
     npm: '@github/copilot',
-    login: { cmd: 'copilot', hint: 'Type /login and follow the steps. Then type /exit and close this window.' },
-    logout: { cmd: 'copilot', hint: 'Type /logout, then /exit and close this window.' },
+    login: { cmd: 'copilot', hint: 'Type /login and follow the steps. Then type /exit.' },
+    logout: { cmd: 'copilot', hint: 'Type /logout, then /exit.' },
   },
   qwen: {
     app: 'Qwen Code',
@@ -65,7 +66,7 @@ export const ACCOUNTS = {
     plan: 'a free Qwen account (daily request quota)',
     cli: 'qwen',
     npm: '@qwen-code/qwen-code',
-    login: { cmd: 'qwen', hint: 'Choose Qwen OAuth and finish in the browser. Then type /quit and close this window.' },
+    login: { cmd: 'qwen', hint: 'Choose Qwen OAuth and finish in the browser. Then type /quit.' },
     logout: { files: ['.qwen/oauth_creds.json'] },
   },
 };
@@ -163,16 +164,10 @@ export async function runCli(name, args, { timeout = 20000, input, cwd, env } = 
   });
 }
 
-// ---------- console windows for interactive sign-in ----------
-
-const cmdEscape = (s) => String(s).replace(/([&|<>^()%!"])/g, '^$1');
-
-// Opens a new console window that runs `command` (a cmd.exe line) and stays open.
-export function openConsole(title, command, hint) {
-  const line = `title ${cmdEscape(title)} & echo. & echo ${cmdEscape(hint || '')} & echo. & ${command}`;
-  const p = spawn('cmd.exe', ['/k', line], { detached: true, stdio: 'ignore', windowsHide: false, windowsVerbatimArguments: true });
-  p.on('error', () => {});
-  p.unref();
+// A private ConPTY keeps interactive prompts available inside account settings.
+async function accountJob(command, hint, env = {}) {
+  const { id } = await createTerminal({ shell: 'cmd.exe', cwd: HOME, job: { command, env } });
+  return { ok: true, hint, jobId: id };
 }
 
 // ---------- status ----------
@@ -246,23 +241,15 @@ export async function allAccounts() {
 
 // ---------- actions ----------
 
-// cmd.exe prefix that points the app at an extra account's login folder.
-const envPrefix = (kind, configDir) =>
-  Object.entries(accountEnv(kind, configDir))
-    .map(([k, v]) => `set "${k}=${v}" & `)
-    .join('');
-
 export async function login(kind, configDir) {
   const a = ACCOUNTS[kind];
-  openConsole(`Mindbase - sign in to ${a.app}`, envPrefix(kind, configDir) + a.login.cmd, a.login.hint);
-  return { ok: true, hint: a.login.hint };
+  return accountJob(a.login.cmd, a.login.hint, accountEnv(kind, configDir));
 }
 
 export async function switchAccount(kind, configDir) {
   const a = ACCOUNTS[kind];
   if (a.switchCmd) {
-    openConsole(`Mindbase - switch ${a.app} account`, envPrefix(kind, configDir) + a.switchCmd, a.login.hint);
-    return { ok: true, hint: a.login.hint };
+    return accountJob(a.switchCmd, a.login.hint, accountEnv(kind, configDir));
   }
   await logout(kind, configDir);
   return login(kind, configDir);
@@ -280,13 +267,11 @@ export async function logout(kind, configDir) {
     for (const f of how.files) rmSync(join(HOME, f), { force: true });
     return { ok: true };
   }
-  openConsole(`Mindbase - sign out of ${a.app}`, how.cmd, how.hint);
-  return { ok: true, hint: how.hint };
+  return accountJob(how.cmd, how.hint);
 }
 
 export async function install(kind) {
   const a = ACCOUNTS[kind];
   forgetCli();
-  openConsole(`Mindbase - install ${a.app}`, `npm install -g ${a.npm}`, `Installing ${a.app} with npm. Close this window when it finishes.`);
-  return { ok: true };
+  return accountJob('npm install -g ' + a.npm, 'Installing ' + a.app + ' in the background...');
 }

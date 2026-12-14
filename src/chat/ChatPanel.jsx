@@ -22,7 +22,7 @@ function pilotDefaults(id) {
 
 export const MODES = [
   { id: 'chat', label: 'Chat', icon: 'comment', text: 'A normal conversation: ask, edit code, run commands.' },
-  { id: 'plan', label: 'Plan', icon: 'checklist', text: 'Claude only reads and plans. Nothing changes until you approve the plan.' },
+  { id: 'plan', label: 'Plan', icon: 'checklist', text: 'Plan without editing code. Ask to save tasks to the project.' },
   { id: 'autopilot', label: 'Autopilot', icon: 'sync', text: 'Plan, implement, test, review with a second model and repair up to three times.' },
   { id: 'loop', label: 'Loop', icon: 'sync', text: 'Claude works on its own, iteration after iteration, until the done condition is met or the limit is reached.' },
   { id: 'research', label: 'Deep Research', icon: 'globe', text: 'Parallel web research by subagents; a sourced report is saved to research/.' },

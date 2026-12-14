@@ -13,24 +13,29 @@ const terms = new Map(); // id -> { proc, buffer, sockets:Set, title, cwd, proje
 const MAX_BUFFER = 200_000;
 
 export function listTerminals(projectId) {
-  return [...terms.entries()].filter(([, t]) => !projectId || t.projectId === projectId).map(([id, t]) => ({ id, title: t.title, cwd: t.cwd, projectId: t.projectId, exited: t.exited }));
+  return [...terms.entries()].filter(([, t]) => !t.privateJob && (!projectId || t.projectId === projectId)).map(([id, t]) => ({ id, title: t.title, cwd: t.cwd, projectId: t.projectId, exited: t.exited }));
 }
 
-export async function createTerminal({ cwd, projectId, shell, cols = 100, rows = 30 }) {
+export async function createTerminal({ cwd, projectId, shell, job, cols = 100, rows = 30 }) {
   const { spawn } = await loadPty();
   const sh = shell || 'powershell.exe';
   const dir = cwd && existsSync(cwd) ? cwd : process.env.USERPROFILE || process.cwd();
-  const env = { ...process.env };
+  const env = { ...process.env, ...job?.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const proc = spawn(sh, sh.toLowerCase().includes('powershell') || sh.toLowerCase().includes('pwsh') ? ['-NoLogo'] : [], { name: 'xterm-256color', cols, rows, cwd: dir, env, useConpty: true });
+  const proc = spawn(sh, job ? ['/d', '/c', job.command] : sh.toLowerCase().includes('powershell') || sh.toLowerCase().includes('pwsh') ? ['-NoLogo'] : [], { name: 'xterm-256color', cols, rows, cwd: dir, env, useConpty: true });
   const id = randomUUID();
-  const t = { proc, buffer: '', sockets: new Set(), title: sh.replace(/\.exe$/i, '').split(/[\\/]/).pop(), cwd: dir, projectId: projectId || null, exited: false };
+  const t = { proc, privateJob: !!job, buffer: '', sockets: new Set(), title: sh.replace(/\.exe$/i, '').split(/[\\/]/).pop(), cwd: dir, projectId: projectId || null, exited: false };
+  if (job) t.timer = setTimeout(() => killTerminal(id), 15 * 60_000).unref();
   proc.onData((d) => {
     t.buffer = (t.buffer + d).slice(-MAX_BUFFER);
     for (const ws of t.sockets) if (ws.readyState === 1) ws.send(d);
   });
   proc.onExit(({ exitCode }) => {
     t.exited = true;
+    if (job) {
+      clearTimeout(t.timer);
+      t.timer = setTimeout(() => killTerminal(id), 60_000).unref();
+    }
     const msg = `\r\n\x1b[90m[process exited with code ${exitCode}]\x1b[0m\r\n`;
     for (const ws of t.sockets) if (ws.readyState === 1) ws.send(msg);
   });
@@ -71,7 +76,8 @@ export function killTerminal(id) {
   const t = terms.get(id);
   if (!t) return;
   try {
-    t.proc.kill();
+    clearTimeout(t.timer);
+    if (!t.exited) t.proc.kill();
   } catch {
     // already gone
   }

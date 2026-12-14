@@ -546,6 +546,7 @@ function onResult(s, ev) {
   if (!ev.is_error && !s.turnLimited && marker && text.includes(marker)) {
     try {
       const count = saveAgentTasks(getProject(s.projectId), text, marker);
+      if (count) broadcast({ t: 'memory', projectId: s.projectId });
       if (count !== undefined) addItem(s, { kind: 'note', tone: 'good', text: count ? `Tasks added to PROJECT.md: ${count}` : 'Tasks already in PROJECT.md.' });
     } catch (e) {
       addItem(s, { kind: 'note', tone: 'error', text: `Could not save project tasks: ${e.message}` });

@@ -92,7 +92,7 @@ function openWith(app, path) {
     const isFile = existsSync(path) && !statSync(path).isDirectory();
     return spawn('explorer.exe', isFile ? [`/select,${path}`] : [path], { detached: true, stdio: 'ignore' }).unref();
   }
-  if (app === 'code') return spawn('code', [path], { detached: true, stdio: 'ignore', shell: true }).unref();
+  if (app === 'code') return spawn('code', [path], { detached: true, stdio: 'ignore', windowsHide: true, shell: true }).unref();
   if (app === 'url') {
     if (!/^https?:\/\//.test(path)) throw projects.httpError(400, 'Only http(s) links');
     return spawn('explorer.exe', [path], { detached: true, stdio: 'ignore' }).unref();
@@ -274,8 +274,8 @@ route('POST', '/api/providers/:pid/models', ({ pid, body }) => {
 route('POST', '/api/providers/openrouter/login', () => ({ url: providers.openRouterLoginUrl(PORT) }));
 route('POST', '/api/providers/ollama/install', () =>
   new Promise((ok) => {
-    // winget shows its own progress window; the UI polls /api/providers afterwards.
-    const w = spawn('winget', ['install', '-e', '--id', 'Ollama.Ollama', '--accept-package-agreements', '--accept-source-agreements'], { windowsHide: false, detached: true, stdio: 'ignore' });
+    // winget runs in the background; the UI polls /api/providers afterwards.
+    const w = spawn('winget', ['install', '-e', '--id', 'Ollama.Ollama', '--accept-package-agreements', '--accept-source-agreements'], { windowsHide: true, detached: false, stdio: 'ignore' });
     w.on('error', (e) => ok({ ok: false, error: e.message }));
     w.unref();
     setTimeout(() => ok({ ok: true }), 300);

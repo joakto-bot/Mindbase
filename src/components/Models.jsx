@@ -1,3 +1,4 @@
+import { XTerm } from '../workbench/BottomPanel.jsx';
 // Model providers: subscription accounts (Claude, ChatGPT/Codex, Gemini, GitHub Copilot, Qwen) and API providers
 // (OpenRouter with login or key, Ollama, an Anthropic API key, a custom endpoint).
 // ModelPicker is the provider + model pair used in the chat, new-project form and project settings.
@@ -168,11 +169,10 @@ export default function ModelsPage() {
   const [form, setForm] = useState(null);
   const [testing, setTesting] = useState(null);
   const [results, setResults] = useState({});
-  const [waiting, setWaiting] = useState({}); // kind -> text shown while a console window is open
+  const [waiting, setWaiting] = useState({});
   const polls = useRef({});
   useEffect(() => () => Object.values(polls.current).forEach(clearInterval), []);
 
-  // After a console window opens (sign in, install, switch), check the app's status until it changes.
   const watch = (kind, text, action) => {
     const before = JSON.stringify(accounts.list?.find((a) => a.kind === kind) || {});
     setWaiting((w) => ({ ...w, [kind]: text }));
@@ -204,7 +204,7 @@ export default function ModelsPage() {
       modelsCache.clear();
       await reload();
       if (action === 'login' || action === 'switch' || action === 'install' || (action === 'logout' && r?.hint)) {
-        watch(kind, action === 'install' ? 'Installing in the console window that just opened…' : r?.hint || 'Finish in the console window that just opened…', action);
+        watch(kind, r, action);
       } else accounts.load();
       if (action === 'add' && !extra?.another) toast(`${data?.kinds?.[kind]?.label || kind} is now available in the model picker.`, 'good');
       if (action === 'add' && extra?.another) toast(`Added ${r?.name || 'another account'}. Sign in to it below. Note: using several accounts of the same service to get around its usage limits may break that service's terms of use.`, 'info', { sticky: true });
@@ -257,7 +257,7 @@ export default function ModelsPage() {
   };
   const installOllama = async () => {
     const r = await api.post('/api/providers/ollama/install', {});
-    toast(r.ok ? 'The Ollama installer is running in its own window. After it finishes, pull a model, e.g. "ollama pull qwen3-coder".' : r.error, r.ok ? 'info' : 'error');
+    toast(r.ok ? 'The Ollama installer is running in the background. After it finishes, pull a model, e.g. "ollama pull qwen3-coder".' : r.error, r.ok ? 'info' : 'error');
   };
 
   if (!data) return <div className="pad muted">Loading…</div>;
@@ -281,7 +281,7 @@ export default function ModelsPage() {
         Subscription accounts
       </h2>
       <p className="muted small-text" style={{ margin: '0 0 10px', maxWidth: '75ch' }}>
-        Sign-in happens in the app's own window and browser page; Mindbase never sees your password. Switch account signs out and in again, Remove only hides the app from Mindbase.
+        Sign-in happens in the background and in your browser; Mindbase never sees your password. Switch account signs out and in again, Remove only hides the app from Mindbase.
       </p>
       <div className="account-grid">
         {ACCOUNT_ORDER.map((kind) => (
@@ -382,6 +382,17 @@ function TestResult({ r }) {
 }
 
 // One subscription app: install, sign in / switch / sign out, and add to or remove from Mindbase.
+function JobStatus({ job }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      {job.hint}
+      {job.jobId && <button className="btn ghost small" onClick={() => setVisible(!visible)}>{visible ? 'Hide details' : 'Show CLI / enter input'}</button>}
+      {visible && job.jobId && <div style={{ display: 'flex', height: 280 }}><XTerm key={job.jobId} id={job.jobId} visible /></div>}
+    </div>
+  );
+}
+
 function AccountCard({ kind, label, help, status, loading, provider, waiting, testing, result, onAct, onTest, onRemove }) {
   const [extra, setExtra] = useState((provider?.extraModels || []).join(', '));
   useEffect(() => setExtra((provider?.extraModels || []).join(', ')), [provider?.extraModels]);
@@ -411,9 +422,9 @@ function AccountCard({ kind, label, help, status, loading, provider, waiting, te
       )}
       {!loading && !st.installed && <span className="small-text muted">Needs {st.app || 'the app'} ({st.npm}), installed with npm. Requires Node.js.</span>}
       {waiting && (
-        <span className="small-text">
-          <I name="loading" className="codicon-modifier-spin" /> {waiting}
-        </span>
+        <div className="small-text">
+          <I name="loading" className="codicon-modifier-spin" /> <JobStatus job={waiting} />
+        </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
         {!loading && !st.installed && (
@@ -488,7 +499,7 @@ function ExtraAccountCard({ provider, label, testing, result, onTest, onRemove, 
     try {
       const r = await api.post(`/api/providers/${provider.id}/account/${action}`, {});
       if (!r?.hint) return load();
-      setWaiting(r.hint);
+      setWaiting(r);
       const before = JSON.stringify(st);
       const started = Date.now();
       clearInterval(poll.current);
@@ -535,9 +546,9 @@ function ExtraAccountCard({ provider, label, testing, result, onTest, onRemove, 
       {st?.signedIn === true && (st.who || st.plan) && <span className="small-text">{[st.who, st.plan].filter(Boolean).join(' · ')}</span>}
       <span className="muted small-text">Its own sign-in, kept apart from the first account. Using several accounts of one service to get around its limits may break that service's terms.</span>
       {waiting && (
-        <span className="small-text">
-          <I name="loading" className="codicon-modifier-spin" /> {waiting}
-        </span>
+        <div className="small-text">
+          <I name="loading" className="codicon-modifier-spin" /> <JobStatus job={waiting} />
+        </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
         {st?.signedIn !== true ? (
