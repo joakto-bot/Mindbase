@@ -2,7 +2,7 @@
   "name": "mindbase",
   "version": "1.0.0",
   "private": true,
-  "description": "Mindbase: a desktop AI workbench (Claude, ChatGPT, Gemini, Copilot, Qwen and API models) with projects, persistent memory, a terminal, an editor and extensions.",
+  "description": "Build software on Windows with AI agents that share project goals, tasks and decisions across chats and models.",
   "author": "Mindbase",
   "type": "module",
   "main": "electron/main.mjs",
