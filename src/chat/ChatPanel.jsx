@@ -1,4 +1,3 @@
-import { priorityQuestion } from '../../server/chat-priority.mjs';
 // Claude chat in the Claude Code idiom. Lives in the secondary side bar (where="aux") or in an editor tab
 // (where="editor"). The transcript shows plain assistant text, tool calls as status-dot lines with indented
 // results, diffs for edits, todo lists, subagent trees and permission/plan/question cards.
@@ -973,7 +972,6 @@ function Composer({ project, session, slash, onSession, where }) {
     ta.current?.focus();
   };
 
-  const priority = mode === 'chat' && !attach.length && priorityQuestion(session, text);
   const submit = async () => {
     if (busy || !canSend) return;
     setBusy(true);
@@ -1218,7 +1216,7 @@ function Composer({ project, session, slash, onSession, where }) {
           onKeyDown={onKey}
           onPaste={onPasteImages}
           onBlur={() => setTimeout(() => setPopup(null), 150)}
-          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe the task; the lead agent starts sub-agents for parallel parts (empty: the open PROJECT.md tasks)' : priority ? 'Ask for progress now' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
+          placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe the task; the lead agent starts sub-agents for parallel parts (empty: the open PROJECT.md tasks)' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
           aria-label="Message the AI"
         />
         <div className="composer-tools">
@@ -1255,14 +1253,13 @@ function Composer({ project, session, slash, onSession, where }) {
             <span>{effort?.label || 'Effort'}</span>
           </button>
           <div className="send-group">
-            {priority && <span className="muted small-text">Interrupt and ask</span>}
             {running && (
               <button className="send stop" title="Stop (Esc)" aria-label="Stop" onClick={interrupt}>
                 <I name="debug-stop" />
               </button>
             )}
             {(!running || canSend) && (
-              <button className="send" title={priority ? 'Interrupt and ask for progress (Enter)' : running ? 'Queue this message (Enter)' : 'Send (Enter)'} aria-label={priority ? 'Ask for progress now' : running ? 'Queue message' : 'Send'} disabled={!canSend || busy} onClick={submit}>
+              <button className="send" title={running ? 'Queue this message (Enter)' : 'Send (Enter)'} aria-label={running ? 'Queue message' : 'Send'} disabled={!canSend || busy} onClick={submit}>
                 <I name="arrow-up" />
               </button>
             )}

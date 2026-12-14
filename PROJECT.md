@@ -74,7 +74,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
-- [x] Handle skill picker failures and prioritize chat progress questions
+- [x] Handle skill picker failures and keep Send now manual
 - [x] Open multiple projects in independent desktop windows
 - [x] P0 Fix benchmark measurements and preserve every run
 - [x] P1 E2E tests and sessions.mjs decomposition alongside Smart context goals
@@ -95,6 +95,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-14: Restored normal queuing for progress questions. Only Send now promotes a queued message.
 - 2026-12-14: Stopped repeated failed skill picks, hid raw CLI errors and prioritized short progress questions in ordinary chats.
 - 2026-12-14: Verified all nine visible Codex models in the running server after adding seven missing IDs. Desktop rebuild queued for idle.
 - 2026-12-14: Updated Codex workspace permissions and ChatGPT routing for Auto and memory capture. Stopped the benchmark before the first result.
