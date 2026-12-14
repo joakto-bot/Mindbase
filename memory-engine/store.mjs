@@ -78,7 +78,7 @@ export class MemoryStore {
   // Incremental: re-parse only files whose mtime or size changed; drop rows for deleted files.
   sync() {
     const seen = new Set();
-    const known = new Map(this.db.prepare('SELECT path, mtime, size FROM notes').all().map((r) => [r.path, r]));
+    const known = new Map(this.db.prepare('SELECT path, mtime, size FROM notes WHERE substr(body,1,1) != char(65279)').all().map((r) => [r.path, r]));
     let changed = 0;
     this.db.exec('BEGIN');
     try {
@@ -589,39 +589,40 @@ export class MemoryStore {
 
   // A compact, token-budgeted context pack for the start of a session (the "core memory" idea from Letta):
   // pinned notes, key decisions, notes relevant to the task, and what changed recently. Private notes never appear.
-  brief({ query = '', budget = 1500 } = {}) {
+  brief({ query = '', budget = 1500, compact = false } = {}) {
     const sections = [];
     const used = new Set();
     const take = (rows) => rows.filter((r) => !used.has(r.id) && (used.add(r.id), true));
     const pinned = take(this.list({ includePrivate: false }).filter((n) => n.pinned));
     if (pinned.length) sections.push(['Pinned', pinned, 400]);
     if (query) {
-      const rel = take(this.search(query, { limit: 8 }));
+      const terms = /\bkontekst(?:u|em|ach|y|\u00f3w)?\b/i.test(query) ? 'context ' + query : query;
+      const rel = take(this.search(terms, { limit: compact ? 4 : 8 }));
       if (rel.length) sections.push(['Related to the task', rel, 240]);
     }
-    const decisions = take(this.list({ type: 'decision', includePrivate: false }).sort((a, b) => b.importance - a.importance || b.updated.localeCompare(a.updated)).slice(0, 8));
+    const decisions = take(this.list({ type: 'decision', includePrivate: false }).sort((a, b) => b.importance - a.importance || b.updated.localeCompare(a.updated)).slice(0, compact ? 3 : 8));
     if (decisions.length) sections.push(['Decisions', decisions, 200]);
-    const problems = take(this.list({ type: 'problem', includePrivate: false }).slice(0, 4));
+    const problems = take(this.list({ type: 'problem', includePrivate: false }).slice(0, compact ? 2 : 4));
     if (problems.length) sections.push(['Open problems', problems, 160]);
-    const recent = take(this.list({ includePrivate: false }).slice(0, 6));
+    const recent = take(this.list({ includePrivate: false }).slice(0, compact ? 2 : 6));
     if (recent.length) sections.push(['Recently changed', recent, 140]);
 
+    const total = this.db.prepare("SELECT count(*) n FROM notes WHERE status NOT IN ('outdated','archived')").get().n;
+    const footer = compact ? '' : `\nActive notes: ${total}. Details: memory_read, search: memory_search.\n`;
     let out = '# Project memory (brief)\n';
-    let spent = estimateTokens(out);
+    if (estimateTokens(out + footer) > budget) return { text: '', tokens: 0 };
     for (const [name, rows, chars] of sections) {
-      const head = `\n## ${name}\n`;
-      if (spent + estimateTokens(head) > budget) break;
-      out += head;
-      spent += estimateTokens(head);
+      let head = `\n## ${name}\n`;
       for (const r of rows) {
-        const line = `- [[${r.title}]] (${r.type}${r.space && r.space !== 'general' ? `, ${r.space}` : ''}): ${String(r.excerpt || '').slice(0, chars)}\n`;
-        if (spent + estimateTokens(line) > budget) break;
-        out += line;
-        spent += estimateTokens(line);
+        const excerpt = String(r.excerpt || '').slice(0, chars);
+        const meta = compact ? '' : ` (${r.type}${r.space && r.space !== 'general' ? `, ${r.space}` : ''})`;
+        const line = `- [[${r.title}]]${meta}: ${excerpt}\n`;
+        if (estimateTokens(out + head + line + footer) > budget) continue;
+        out += head + line;
+        head = '';
       }
     }
-    const total = this.db.prepare(`SELECT count(*) n FROM notes WHERE status NOT IN ('outdated','archived')`).get().n;
-    out += `\nActive notes: ${total}. Details: memory_read, search: memory_search.\n`;
+    out += footer;
     return { text: out, tokens: estimateTokens(out) };
   }
 

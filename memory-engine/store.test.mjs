@@ -191,7 +191,7 @@ test('brief: fits the budget, pinned first, no private notes', () => {
     t.store.write({ title: 'Secret', body: 'hidden', private: true, pinned: true });
     for (let i = 0; i < 40; i++) t.store.write({ title: `Decision ${i}`, type: 'decision', body: 'x '.repeat(200) });
     const b = t.store.brief({ query: 'tests', budget: 400 });
-    assert.ok(b.tokens <= 460, `brief ${b.tokens} tokens`);
+    assert.ok(b.tokens <= 400, `brief ${b.tokens} tokens`);
     assert.ok(b.text.indexOf('Working rules') > 0);
     assert.ok(!b.text.includes('Secret'));
   } finally {
@@ -245,5 +245,20 @@ test('resilience: the index rebuilds from files after the database is deleted', 
     s.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('compact brief matches Polish context and respects Windows note metadata', () => {
+  const t = fresh();
+  try {
+    writeFileSync(join(t.store.memoryDir, 'hidden.md'), '\uFEFF---\ntitle: Hidden context\nprivate: true\n---\nsecret');
+    t.store.write({ title: 'Context usage', body: 'Token counts' });
+    t.store.sync();
+    const b = t.store.brief({ query: 'ile kontekstu', compact: true });
+    assert.match(b.text, /Related to the task\n- \[\[Context usage\]\]/);
+    assert.doesNotMatch(b.text, /secret|Hidden|memory_read/);
+    assert.equal(t.store.brief({ budget: 1 }).tokens, 0);
+  } finally {
+    t.done();
   }
 });

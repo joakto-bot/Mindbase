@@ -9,7 +9,7 @@ function memoryBrief(p, query, optional) {
   try {
     store = new MemoryStore({ projectDir: p.dir });
     store.sync();
-    return store.brief({ query, budget: p.config.memory?.briefBudget || 1200 }).text;
+    return store.brief({ query, compact: true, budget: p.config.memory?.briefBudget || 1200 }).text;
   } catch (e) {
     return optional ? '' : `(could not load the memory brief: ${e.message})`;
   } finally {
