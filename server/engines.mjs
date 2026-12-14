@@ -34,12 +34,23 @@ function permissionArgs(kind, mode) {
 }
 
 // { args, input } for one turn.
-function command(kind, { model, prompt, permissionMode, resumeId }, shell) {
+export function command(kind, { agents, model, prompt, permissionMode, resumeId }, shell) {
   const m = model && model !== 'default' ? model : '';
   const perm = permissionArgs(kind, permissionMode);
   switch (kind) {
     case 'codex': {
       const args = ['exec', '--json', '--skip-git-repo-check', ...perm];
+      if (agents) {
+        const config = {
+          command: process.execPath, args: ['--no-warnings', agents.script],
+          env_vars: ['MINDBASE_URL', 'MINDBASE_AGENT_TOKEN'],
+          tool_timeout_sec: 270, required: true,
+        };
+        if (process.versions.electron) args.push('-c', 'mcp_servers.agents.env.ELECTRON_RUN_AS_NODE="1"');
+        for (const [key, value] of Object.entries(config)) {
+          args.push('-c', 'mcp_servers.agents.' + key + '=' + JSON.stringify(value));
+        }
+      }
       if (m) args.push('-m', m);
       if (resumeId) args.push('resume', resumeId);
       args.push('-'); // the prompt comes on stdin
@@ -76,7 +87,7 @@ export async function runEngineTurn(kind, opts, emit) {
   if (!c) throw new Error(`${a.app} is not installed. Install it in Settings → AI Accounts & Models.`);
   const { args, input } = command(kind, opts, !!c.shell);
   const started = Date.now();
-  const proc = spawn(c.cmd, [...c.pre, ...args], { cwd: opts.cwd, windowsHide: true, shell: !!c.shell, env: { ...process.env, ...c.env, ...(opts.env || {}), NO_COLOR: '1', FORCE_COLOR: '0' } });
+  const proc = spawn(c.cmd, [...c.pre, ...args], { cwd: opts.cwd, windowsHide: true, shell: !!c.shell, env: { ...process.env, ...c.env, ...(opts.env || {}), ...(opts.agents ? { MINDBASE_AGENT_TOKEN: opts.agents.token } : {}), NO_COLOR: '1', FORCE_COLOR: '0' } });
   const st = { seg: '', text: '', usage: { in: 0, out: 0, cacheRead: 0 }, model: opts.model && opts.model !== 'default' ? opts.model : '', error: '', failed: false, done: false, open: new Set(), plain: kind === 'copilot' };
   let buf = '';
   let stderr = '';

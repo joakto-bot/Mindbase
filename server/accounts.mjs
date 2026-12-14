@@ -126,7 +126,7 @@ function fromShim(cmdPath) {
   } catch {
     return null;
   }
-  const m = text.match(/"%dp0%\\([^"]+?\.(js|cjs|mjs|exe))"/i);
+  const m = text.match(/"%dp0%\\(?!node\.exe")([^"]+?\.(js|cjs|mjs|exe))"/i);
   if (!m) return null;
   const target = join(dirname(cmdPath), m[1]);
   if (!existsSync(target)) return null;

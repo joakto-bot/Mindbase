@@ -193,3 +193,12 @@ export async function askOrchestrator(prompt, { projectId = null, entry, source 
   }
   return parseJsonAnswer(out);
 }
+
+export function multiLead(settings, providers, models, current) {
+  const configured = settings['models.orchestrator']?.model && orchestratorEntry(settings, providers, models);
+  const codex = providers.some(p => p.id === current.provider && p.kind === 'codex');
+  const candidates = [configured, codex && { ...current, model: current.model || 'default' },
+    ...models, current, strongestEntry(providers, models)];
+  return candidates.find(e => e?.model && providers.some(p =>
+    p.id === provOf(e) && !['gemini', 'copilot', 'qwen'].includes(p.kind)));
+}

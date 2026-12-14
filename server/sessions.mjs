@@ -18,7 +18,7 @@ import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor, mcpServersFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
-import { askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, validateParts, lanePrompt, summaryPrompt } from './router.mjs';
+import { multiLead, askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, validateParts, lanePrompt, summaryPrompt } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 
@@ -997,7 +997,9 @@ async function startEngineTurn(s, text, prov) {
     }
   };
   try {
-    s.engineRun = await runEngineTurn(kind, { model, prompt, cwd: p.dir, permissionMode: s.options.permissionMode, resumeId, env: accountEnv(kind, prov.configDir) }, onEvent);
+    const agents = kind === "codex" && agentsAllowed(s) ? { script: AGENTS_MCP, token: agentToken(s) } : null;
+    if (agents) prompt = agentsPrompt(s) + "\n\n" + prompt;
+    s.engineRun = await runEngineTurn(kind, { agents, model, prompt, cwd: p.dir, permissionMode: s.options.permissionMode, resumeId, env: accountEnv(kind, prov.configDir) }, onEvent);
   } catch (e) {
     s.engineRun = null;
     s.status = 'idle';
@@ -1169,10 +1171,7 @@ export function repick(projectId, key) {
 const agentTokens = new Map(); // token -> session key
 const maxDepth = () => Math.min(Math.max(Number(getSettings()['multi.depth']) || 1, 1), 3);
 const maxAgents = () => Math.min(Math.max(Number(getSettings()['multi.maxAgents']) || 6, 1), 12);
-const runsInClaude = (e) => {
-  const prov = listProviders().find((x) => x.id === (e?.provider || 'subscription'));
-  return !!prov && !isEngineKind(prov.kind);
-};
+
 
 // A Multi lead (depth 0) always gets the agents tools; a sub-agent only while the depth setting allows another level.
 function agentsAllowed(s) {
@@ -1207,9 +1206,9 @@ Other agents may work in parallel in the same folder: change only what your task
 function leadRoute(s) {
   const p = getProject(s.projectId);
   const models = p.config.models || [];
-  const lead = [orchestratorEntry(getSettings(), listProviders(), models), ...models.map(entryOf), entryOf(s.options)].find((e) => e?.model && runsInClaude(e));
+  const lead = multiLead(getSettings(), listProviders(), models, entryOf(s.options));
   if (!lead) {
-    addItem(s, { kind: 'note', tone: 'warn', text: 'Multi needs a lead model that runs in Claude Code (the Claude subscription or an API provider). This message runs without sub-agents.' });
+    addItem(s, { kind: 'note', tone: 'warn', text: 'Multi needs a lead model that runs in Codex or Claude Code. This message runs without sub-agents.' });
     return;
   }
   if (!sameEntry(entryOf(lead), entryOf(s.options))) {

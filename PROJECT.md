@@ -74,6 +74,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
+- [x] Restore Multi delegation for ChatGPT projects
 - [x] Handle skill picker failures and keep Send now manual
 - [x] Open multiple projects in independent desktop windows
 - [x] P0 Fix benchmark measurements and preserve every run
@@ -122,3 +123,4 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - 2026-12-13: CI workflow (npm test + build on Windows). Benchmark suite spec and build: 3 projects (landing, crud, cli) with hidden acceptance tests and reference solutions, scripts/bench.mjs runner (cost, time, success, picks, interventions, lint, types, coverage, review, duplication, audit, UI look), bench-report.mjs. Research A–E reports (5 parallel sub-agents) and research/feature-backlog.md.
 - 2026-12-14: Local verification passed 140 tests, 19 benchmark checks with metrics enabled and the production build. GitHub destination and subscription approval pending.
 - 2026-12-14: Added separate project windows sharing one server. Verified the production build and a three-window Electron smoke test.
+- 2026-12-14: Enabled Codex leads in Multi and fixed Windows npm shim detection. All 143 tests passed.

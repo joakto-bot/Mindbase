@@ -588,7 +588,7 @@ function OrchestratorSection({ providers }) {
         Orchestrator and Multi lead
       </h2>
       <p className="muted small-text" style={{ margin: '4px 0 10px', maxWidth: '75ch' }}>
-        Auto in the chat's model menu asks this model which of the project's models fits each message. Multi runs this model as the lead agent: it works on the task like a normal chat and starts sub-agents on the project's models for parts that can run in parallel. It must run in Claude Code (the Claude subscription or an API provider).
+        Auto in the chat's model menu asks this model which of the project's models fits each message. Multi runs this model as the lead agent: it works on the task like a normal chat and starts sub-agents on the project's models for parts that can run in parallel. The lead can use ChatGPT through Codex or a model available in Claude Code.
       </p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <select className="select" aria-label="Orchestrator" value={saved && !gone ? 'pick' : 'strongest'} onChange={(e) => save(e.target.value === 'strongest' ? null : { provider: providers[0]?.id || 'subscription', model: providers[0]?.kind === 'subscription' ? 'opus' : '' })}>
