@@ -1,4 +1,4 @@
 interface:
   display_name: "GitHub Repo"
-  short_description: "Improve GitHub About, README and first-run guidance"
-  default_prompt: "Use $github-repo to explain what sets this project apart and verify its quick start."
+  short_description: "Build and test a polished GitHub repository"
+  default_prompt: "Use $github-repo to prepare this project for GitHub. Create the files, demonstrate a real workflow, test the setup and fix issues before handing it over."
