@@ -95,6 +95,44 @@
   border-color: var(--wb-input-border);
   background: var(--wb-hover);
 }
+.chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+.chat-files > div { max-width: 100%; }
+.chat-thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.chat-thumb img {
+  display: block;
+  max-width: min(220px, 100%);
+  max-height: 150px;
+  border-radius: 7px;
+}
+.chat-preview {
+  margin: auto;
+  border: none;
+  border-radius: 12px;
+  padding: 12px;
+  background: #22242a;
+  color: white;
+  text-align: right;
+  white-space: normal;
+}
+.chat-preview::backdrop { background: #000a; }
+.chat-preview img {
+  display: block;
+  max-width: 88vw;
+  max-height: 80vh;
+  margin: 0 auto 12px;
+}
 .u-msg {
   justify-self: stretch;
   padding: 8px 12px;

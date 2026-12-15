@@ -74,6 +74,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
+- [x] Show image attachments above sent messages with enlargement and clipboard copy
 - [x] Collapse Multi agents under their conversation in AI Chats
 - [x] Active file context, selection actions and large text attachments in chat
 - [x] Designer multi-page workflow, independent palettes and AI redesign
@@ -103,6 +104,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-15: Added image previews and copying to chat history while preserving file references for AI.
 - 2026-12-14: Added Designer 1.8 multi-page editing, shared palettes and linked export. Verified a three-page AI trial at three widths in Electron.
 - 2026-12-14: Nested Multi agents under their chats and kept agent titles searchable.
 - 2026-12-14: Added project task saving across modes and moved CLI account operations into background jobs with optional in-app input.

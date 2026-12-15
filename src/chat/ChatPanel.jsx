@@ -2,6 +2,8 @@
 // (where="editor"). The transcript shows plain assistant text, tool calls as status-dot lines with indented
 // results, diffs for edits, todo lists, subagent trees and permission/plan/question cards.
 import { composerDraft } from './drafts.mjs';
+import { fileHeader, messageParts } from './attachments.mjs';
+import { projectImageUrl } from '../lib/projectImage.js';
 import { useLayoutEffect, useSyncExternalStore, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
@@ -318,6 +320,59 @@ function ToolLine({ block, result, children, dir, expand }) {
   );
 }
 
+function ChatImage({ src, name }) {
+  const dialog = useRef(null);
+  const image = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState('Copy image');
+  async function copy() {
+    try {
+      const img = image.current;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      const png = await new Promise(resolve => canvas.toBlob(resolve));
+      if (!png) throw new Error('PNG conversion failed');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      setStatus('Copied');
+    } catch {
+      setStatus('Copy failed · Retry');
+    }
+  }
+  if (failed) return <span title={name}>{baseName(name)} (unavailable)</span>;
+  return (
+    <div>
+      <button className="chat-thumb" aria-label={`Enlarge ${name}`} onClick={() => {
+        setStatus('Copy image');
+        dialog.current.showModal();
+      }}>
+        <img ref={image} loading="lazy" src={src} alt={baseName(name)} onError={() => setFailed(true)} />
+      </button>
+      <dialog className="chat-preview" ref={dialog} aria-label={name}
+        onClick={e => { if (e.target === e.currentTarget) dialog.current.close(); }}>
+        <img src={src} loading="lazy" alt={baseName(name)} />
+        <button className="btn" onClick={copy} aria-live="polite">{status}</button>
+        <button className="btn ghost" onClick={() => dialog.current.close()}>Close</button>
+      </dialog>
+    </div>
+  );
+}
+
+function UserContent({ value, project }) {
+  const { text, files } = messageParts(value);
+  return <>
+    {!!files.length && <div className="chat-files">{files.map((file, i) => {
+      const src = projectImageUrl(file.replaceAll('%', '%25').replaceAll('#', '%23').replaceAll('?', '%3F'), project);
+      return /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(file) && src.startsWith('/raw/' + encodeURIComponent(project.id) + '/')
+        ? <ChatImage key={src + i} src={src} name={file} />
+        : <span key={i} title={file}><I name="file" /> {baseName(file)}</span>;
+    })}</div>}
+    {text}
+  </>;
+}
+
 function renderItems(items, parent, ctx) {
   const out = [];
   for (const it of items) {
@@ -341,7 +396,7 @@ function renderItems(items, parent, ctx) {
               </button>
             </div>
           )}
-          {it.auto ? it.text.split('\n')[0] : it.shown || it.text}
+          {it.auto ? it.text.split('\n')[0] : <UserContent value={it.shown || it.text} project={ctx.project} />}
         </div>,
       );
     } else if (it.kind === 'assistant') {
@@ -1015,7 +1070,7 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
     if (busy || !canSend) return;
     try {
       const snippet = selection ? `\n\nSelected code from ${selection.path} (lines ${selection.from}-${selection.to}):\n\`\`\`\n${selection.text}\n\`\`\`` : '';
-      const refs = files.length ? `\n\nFiles I am referring to (read them as needed):\n${files.map((f) => `- ${f}`).join('\n')}` : '';
+      const refs = files.length ? `\n\n${fileHeader}\n${files.map((f) => `- ${f}`).join('\n')}` : '';
       const modeOptions = mode === 'autopilot' ? pilot : mode === 'loop' ? loop : mode === 'research' ? research : extMode ? extVals : {};
       const m = await draft.send(() => api.post(`/api/projects/${project.id}/send`, { key: chatKey, text: text.trim() ? text + refs + snippet : (refs + snippet).trim(), mode, modeOptions, options: opts }));
       if (!m || !mounted.current) return;
