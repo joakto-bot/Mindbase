@@ -17,6 +17,7 @@ window.addEventListener('message', e => {
   channel?.close();
   const port = channel = e.ports[0];
   port.onmessage = async ({ data: { id, method, arg } }) => {
+    if (method === 'ready') return ipcRenderer.send('mb:ready');
     if (!allowed.has(method)) return;
     try {
       port.postMessage({ id, result: await ipcRenderer.invoke('mb:' + method, arg) });

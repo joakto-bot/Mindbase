@@ -13,7 +13,7 @@ const initial = {
   projects: [],
   apps: {},
   limits: null,
-  settings: { theme: document.documentElement.dataset.theme || 'dark' },
+  settings: { theme: document.documentElement.dataset.style || document.documentElement.dataset.theme || 'dark' },
   desktop: !!window.mbDesktop,
   version: '',
   sessions: {}, // projectId -> meta[]

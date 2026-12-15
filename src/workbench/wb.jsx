@@ -55,6 +55,11 @@ const keyOf = (type, input = {}) => {
 
 export function WorkbenchProvider({ children }) {
   const { state, toast, saveSettings, dispatch } = useStore();
+  useEffect(() => {
+    if (!state.loaded || !window.mbDesktop?.ready) return;
+    const frame = requestAnimationFrame(() => window.mbDesktop.ready());
+    return () => cancelAnimationFrame(frame);
+  }, [state.loaded]);
   const [projectId, setProjectId] = useState(() => (new URLSearchParams(location.hash.slice(1)).get('p') ?? localStorage.getItem('mb-project')) || null);
   useEffect(() => {
     if (window.mbDesktop) history.replaceState(history.state, '', '#p=' + encodeURIComponent(projectId || ''));

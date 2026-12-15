@@ -1,3 +1,5 @@
+import { applyThemeAttrs } from './lib/themes.js';
+
 export async function connectDesktop() {
   if (window === top || !new URLSearchParams(location.search).has('workbench')) return;
   const { port1, port2 } = new MessageChannel();
@@ -15,10 +17,12 @@ export async function connectDesktop() {
     pending.set(++seq, { resolve, reject });
     port1.postMessage({ id: seq, method, arg });
   });
-  const { projectId } = await invoke('init');
+  const { projectId, theme } = await invoke('init');
+  applyThemeAttrs(theme);
   if (projectId !== undefined) history.replaceState(null, '', '#p=' + encodeURIComponent(projectId || ''));
   window.mbDesktop = {
     isDesktop: true,
+    ready: () => port1.postMessage({ method: 'ready' }),
     native: message => parent.postMessage(message, '*'),
     setProject: id => invoke('project', id),
     newWindow: id => invoke('new-window', id),

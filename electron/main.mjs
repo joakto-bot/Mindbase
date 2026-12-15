@@ -1,5 +1,6 @@
 // Mindbase desktop app: starts the local server in this process and opens the workbench window.
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu, Tray, Notification, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu, Tray, Notification, screen, nativeTheme } from 'electron';
+import { themeById } from '../src/lib/themes.js';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
@@ -122,7 +123,7 @@ function saveState(win) {
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
     const b = win.getNormalBounds();
-    writeFileSync(STATE_FILE, JSON.stringify({ ...b, maximized: win.isMaximized() }));
+    writeFileSync(STATE_FILE, JSON.stringify({ ...b, maximized: win.isMaximized(), projectId: projectOf(win) ?? null }));
   } catch {
     // window state is a convenience only
   }
@@ -167,11 +168,16 @@ async function startDesktop() {
 }
 
 async function createWindow(projectId, request) {
-  if (hiddenWindow) showWindow();
-  if (request?.path) projectId = projectAt(request.path)?.id ?? null;
-  const { url } = await openUrl(projectPath(projectId), setting('theme', 'dark'));
-  const origin = new URL(url).origin;
   const st = readState();
+  if (projectId === undefined) {
+    const saved = 'projectId' in st ? st.projectId : setting('recentProjects', [])?.[0];
+    projectId = projectPath(saved) ? saved : null;
+  }
+  if (request?.path) projectId = projectAt(request.path)?.id ?? null;
+  const scheme = themeById(setting('theme', 'dark')).scheme;
+  nativeTheme.themeSource = scheme;
+  const { url } = await openUrl(projectPath(projectId), scheme);
+  const origin = new URL(url).origin;
   // A saved position on a monitor that is no longer connected would open the window off-screen.
   if (Number.isFinite(st.x) && Number.isFinite(st.y)) {
     const w = st.width || 1480;
@@ -196,12 +202,12 @@ async function createWindow(projectId, request) {
       titleBarStyle: 'hidden',
       titleBarOverlay: {
         color: '#00000000',
-        symbolColor: setting('theme', 'dark') === 'light' ? '#333333' : '#cccccc',
+        symbolColor: scheme === 'light' ? '#333333' : '#cccccc',
         height: 35,
       },
     }),
     icon: join(here, '..', 'public', 'mindbase.ico'),
-    backgroundColor: '#1f1f1f',
+    backgroundColor: scheme === 'light' ? '#ffffff' : '#1f1f1f',
     webPreferences: {
       preload: join(here, 'preload.cjs'),
       additionalArguments: ['--mindbase-origin=' + serverUrl],
@@ -251,8 +257,17 @@ async function createWindow(projectId, request) {
     windows.delete(win);
     windows.add(win);
   });
-  if (st.maximized) win.maximize();
-  win.once('ready-to-show', () => win.show());
+  // On Windows maximize() can reveal a hidden window before the first paint.
+  const reveal = () => {
+    clearTimeout(fallback);
+    win.removeListener('mindbase-ready', reveal);
+    if (win.isDestroyed() || win.isVisible() || hiddenWindow === win) return;
+    if (st.maximized) win.maximize();
+    win.show();
+  };
+  const fallback = setTimeout(reveal, 45000);
+  win.once('mindbase-ready', reveal);
+  win.once('closed', () => clearTimeout(fallback));
   win.on('close', (e) => {
     if (windows.size > 1 || quitting || !setting('app.runInBackground', true)) return;
     e.preventDefault();
@@ -299,8 +314,9 @@ ipcMain.handle('mb:init', e => {
     projectIds.set(win, owner?.id ?? null);
     if (!owner && !requests.has(win)) requests.set(win, { path, isDir: true });
   } else if (projectOf(win)) projectIds.set(win, null);
-  return { projectId: projectOf(win) };
+  return { projectId: projectOf(win), theme: setting('theme', 'dark') };
 });
+ipcMain.on('mb:ready', e => senderWindow(e)?.emit('mindbase-ready'));
 ipcMain.handle('mb:project', async (e, id) => {
   const win = senderWindow(e);
   if (!win || projectOf(win) === id) return;
@@ -308,6 +324,7 @@ ipcMain.handle('mb:project', async (e, id) => {
   if (id && !folder) return;
   const { url } = await openUrl(folder, setting('theme', 'dark'));
   projectIds.set(win, id);
+  saveState(win);
   if (new URL(url).searchParams.get('folder') !== new URL(win.webContents.getURL()).searchParams.get('folder'))
     await win.loadURL(url);
 });
@@ -336,7 +353,11 @@ ipcMain.handle('mb:zoom', (e, delta) => {
 app.on('second-instance', (_e, argv, workingDirectory) => {
   const req = openRequestFrom(argv, workingDirectory);
   desktopReady.then(() => {
-    if (!req && !currentWindow()?.isVisible()) return showWindow();
+    if (!req) {
+      if (argv.includes('--hidden')) return;
+      if (!currentWindow() || hiddenWindow || currentWindow().isVisible() || currentWindow().isMinimized()) return showWindow();
+      return;
+    }
     return createWindow(null, req);
   });
 });

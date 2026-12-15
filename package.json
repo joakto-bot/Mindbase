@@ -60,6 +60,7 @@
     "files": [
       "package.json",
       "electron/**",
+      "src/lib/themes.js",
       "server/**",
       "memory-engine/**",
       "!memory-engine/*.test.mjs",

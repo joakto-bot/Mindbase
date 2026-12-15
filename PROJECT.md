@@ -167,3 +167,4 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - 2026-12-14: Compared 12 GitHub repositories and added the validated github-repo skill to the Mindbase library.
 - 2026-12-14: Restricted Multi leads, agents, retries and tool selection to configured project models. All 162 tests passed.
 - 2026-12-14: Upgraded github-repo to v2 for repository creation and tested its README checker on Mindbase and a broken fixture.
+- 2026-12-15: Fixed duplicate desktop startup and theme flashes. Verified single navigation, dark first display and project restoration in Electron.
