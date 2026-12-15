@@ -226,6 +226,17 @@ async function createWindow(projectId, request) {
         .monaco-workbench .part.titlebar .titlebar-right {
           flex-shrink: 0 !important;
         }
+        .monaco-workbench .part.titlebar .titlebar-left::before {
+          content: "";
+          flex: 0 0 20px;
+          height: 20px;
+          align-self: center;
+          margin: 0 6px 0 9px;
+          background: center / contain no-repeat url("data:image/svg+xml;base64,${readFileSync(join(here, '..', 'dist', 'favicon.svg')).toString('base64')}");
+        }
+        .monaco-workbench .part.titlebar .window-appicon {
+          display: none !important;
+        }
         .monaco-workbench .part.titlebar .titlebar-right > .window-controls-container {
           display: none !important;
         }

@@ -58,15 +58,17 @@ app.on('browser-window-created', (_, win) => {
                   metrics = await contents.executeJavaScript(`(() => {
                   const area = navigator.windowControlsOverlay.getTitlebarAreaRect();
                   const bar = document.querySelector('.part.titlebar');
+                  const logo = getComputedStyle(bar.querySelector('.titlebar-left'), '::before');
+                  const branded = logo.backgroundImage.includes('data:image/svg+xml') && logo.width === '20px';
                   const row = bar.querySelector('.titlebar-container').getBoundingClientRect();
                   const icons = [...bar.querySelectorAll('.action-item, .menubar-menu-button')].map(el => el.getBoundingClientRect()).filter(r => r.width);
-                  return { width: innerWidth, reserved: innerWidth - row.right, height: area.height,
+                  return { branded, width: innerWidth, reserved: innerWidth - row.right, height: area.height,
                     gap: area.right - Math.max(...icons.map(r => r.right)), barHeight: bar.offsetHeight };
                   })()`);
                   if (metrics.width === target && metrics.reserved <= 170 && metrics.gap >= 8) break;
                 }
                 console.log('Caption clearance', metrics);
-                if (metrics.width !== target || metrics.reserved < 149 || !Number.isFinite(metrics.gap) || metrics.gap < 8 ||
+                if (!metrics.branded || metrics.width !== target || metrics.reserved < 149 || !Number.isFinite(metrics.gap) || metrics.gap < 8 ||
                     !metrics.height || metrics.height > metrics.barHeight + 1) {
                   console.error('Caption clearance failed', metrics);
                   app.exit(1);
@@ -87,6 +89,7 @@ app.on('browser-window-created', (_, win) => {
               if (!point) continue;
               for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) contents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
               menuChecked = true;
+              if (process.argv.includes('--titlebar-only')) return app.exit(0);
               continue;
             }
             const section = await frame.executeJavaScript(`document.querySelector('.settings-nav [aria-current=true]')?.textContent`);
