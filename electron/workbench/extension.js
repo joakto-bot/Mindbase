@@ -119,6 +119,11 @@ exports.activate = context => {
   }
   for (const { command } of context.extension.packageJSON.contributes.commands)
     context.subscriptions.push(commands.registerCommand(command, command === 'mindbase.allTools' ? pickTool : () => show(command.split('.')[1])));
+  const menuKeys = new Set(Object.values(require('./menus.json')).flat().filter(Boolean).map(entry => entry[1]));
+  for (const id of menuKeys) {
+    if (!id.startsWith('@')) context.subscriptions.push(commands.registerCommand('mindbase.menu.' + id,
+      () => show({ mindbaseAction: 'command', id })));
+  }
   const button = window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
   button.command = 'mindbase.allTools';
   button.tooltip = 'Search all Mindbase tools';

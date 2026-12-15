@@ -19,7 +19,7 @@ app.on('browser-window-created', (_, win) => {
   contents.on('console-message', details => {
     if (details.level === 'error' || /mindbase/i.test(details.message)) console.error(details.message.slice(0,350));
   });
-  let project, opening = false, busy = false, pickerOpened = false;
+  let project, opening = false, busy = false, pickerOpened = false, menuChecked = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
@@ -41,6 +41,27 @@ app.on('browser-window-created', (_, win) => {
           if (!pickerOpened) {
             const visible = await contents.executeJavaScript(`document.querySelector('.sidebar')?.innerText.includes('Designer')`);
             if (!visible) continue;
+            const titles = await contents.executeJavaScript(`[...document.querySelectorAll('.titlebar .menubar-menu-title')].map(el => el.textContent.trim())`);
+            console.log('Top menus', titles.join(', '));
+            if (!['File', 'Edit', 'Project', 'AI', 'Mindbase'].every(name => titles.includes(name))) continue;
+            if (!menuChecked) {
+              const point = await contents.executeJavaScript(`(async () => {
+                const ai = [...document.querySelectorAll('.titlebar .menubar-menu-title')].find(el => el.textContent.trim() === 'AI');
+                ai.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+                await new Promise(resolve => setTimeout(resolve, 350));
+                const item = [...document.querySelectorAll('.monaco-menu .action-label')].find(el => el.textContent.includes('Accounts and Models'));
+                if (!item) return;
+                const rect = item.getBoundingClientRect();
+                return { x: Math.round(rect.left + 12), y: Math.round(rect.top + rect.height / 2) };
+              })()`);
+              if (!point) continue;
+              for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) contents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
+              menuChecked = true;
+              continue;
+            }
+            const section = await frame.executeJavaScript(`document.querySelector('.settings-nav [aria-current=true]')?.textContent`);
+            console.log('Opened settings section', section);
+            if (!section?.includes('Models')) continue;
             await contents.executeJavaScript(`[...document.querySelectorAll('.statusbar-item a')].find(a => a.innerText.includes('Mindbase'))?.click()`);
             pickerOpened = true;
             continue;

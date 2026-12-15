@@ -1,0 +1,58 @@
+{
+  "File": [
+    ["New Project...", "project.new"],
+    ["Open Project...", "project.open"],
+    ["Clone Git Repository...", "project.clone"],
+    ["Close Project", "project.close"]
+  ],
+  "Project": [
+    ["Projects", "workbench.view.projects"],
+    ["Project Plan", "project.openPlan"],
+    ["Project Settings", "project.settings"],
+    ["Project Plugins and Skills", "project.plugins"],
+    null,
+    ["Memory Map", "memory.open"],
+    ["Memory Graph", "memory.graph"],
+    ["Search Memory", "memory.search"],
+    ["Edit Memory Schema", "memory.schema"],
+    null,
+    ["Sync with GitHub", "git.sync"],
+    ["Reveal Project Folder", "project.revealInExplorer"]
+  ],
+  "AI": [
+    ["New Chat", "claude.newChat"],
+    ["New Quick Chat", "claude.quickChat"],
+    ["Focus Chat", "claude.focusChat"],
+    ["Chat History", "workbench.view.chats"],
+    ["Open Chat in Editor", "claude.openChatInEditor"],
+    ["Toggle Chat Sidebar", "workbench.action.toggleAuxiliaryBar"],
+    null,
+    ["Plan a Task", "claude.plan"],
+    ["Start Loop", "claude.loop"],
+    ["Deep Research", "claude.research"],
+    ["Multi", "claude.multi"],
+    null,
+    ["Accounts and Models", "claude.models"],
+    ["Token Usage and Limits", "ai.usage"],
+    ["Plugins and Skills", "claude.aiPlugins"],
+    ["Plugin Catalog", "extensions.catalog"]
+  ],
+  "Mindbase": [
+    ["Search All Tools...", "@allTools"],
+    ["Open Mindbase", "@open"],
+    ["Designer", "@designer"],
+    ["Automations", "@automations"],
+    ["Memory", "workbench.view.memory"],
+    null,
+    ["Extensions", "workbench.view.extensions"],
+    ["Create Extension...", "extensions.create"],
+    ["Open Extensions Folder", "extensions.openFolder"],
+    null,
+    ["Settings", "@settings"],
+    ["Color Theme...", "workbench.action.selectTheme"],
+    ["Welcome", "help.welcome"],
+    ["Documentation", "help.readme"],
+    ["How Memory Works", "help.memoryGuide"],
+    ["How to Write Extensions", "help.extensionsGuide"]
+  ]
+}
