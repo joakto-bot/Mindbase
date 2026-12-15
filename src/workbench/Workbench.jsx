@@ -79,6 +79,13 @@ export default function Workbench() {
   const pendingFile = useRef(null);
   useEffect(() => {
     if (!state.loaded || !window.mbDesktop) return;
+    const id = projectId || 'quick';
+    window.mbDesktop.native({ type: 'sidebar', id,
+      projects: state.projects.map(({ id, name }) => ({ id, name })),
+      sessions: (state.sessions[id] || []).map(({ key, title, status }) => ({ key, title, status })) });
+  }, [state.loaded, state.projects, state.sessions, projectId]);
+  useEffect(() => {
+    if (!state.loaded || !window.mbDesktop) return;
     const actions = { chat: 'claude.focusChat', research: 'claude.research', loop: 'claude.loop',
       multi: 'claude.multi', memory: 'memory.open', plan: 'project.openPlan',
       automations: 'automations.open', catalog: 'extensions.catalog', projects: 'project.open' };
@@ -86,7 +93,9 @@ export default function Workbench() {
       if (e.source !== parent) return;
       const action = e.data?.mindbaseAction;
       const w = live.current.wb;
-      if (action === 'selection' && w.projectId) {
+      if (action === 'switchProject') w.openProject(e.data.id);
+      else if (action === 'switchChat') w.openChat(e.data.id, e.data.key);
+      else if (action === 'selection' && w.projectId) {
         const { path, text, from, to, intent } = e.data.editor;
         w.setChatScope('project');
         const context = text ? { selection: { path, from, to, text } } : { attach: path };

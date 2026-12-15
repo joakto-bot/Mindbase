@@ -5,6 +5,29 @@ exports.activate = context => {
   const origin = process.env.MINDBASE_WORKBENCH_URL;
   if (!origin) return;
   let panel, ready, pending, lastPath;
+  const rows = { tools: [], folders: [], chats: [] };
+  const refresh = new vscode.EventEmitter();
+  context.subscriptions.push(refresh, commands.registerCommand('mindbase.navigate', data => show(data)));
+  for (const id of Object.keys(rows)) {
+    context.subscriptions.push(window.registerTreeDataProvider('mindbase.' + id, {
+      onDidChangeTreeData: refresh.event,
+      getChildren: () => rows[id],
+      getTreeItem(row) {
+        const item = new vscode.TreeItem(row.label);
+        item.iconPath = new vscode.ThemeIcon(row.icon);
+        item.description = row.description;
+        item.command = { command: 'mindbase.navigate', title: row.label, arguments: [row.target] };
+        return item;
+      }
+    }));
+  }
+  const icons = { chat: 'comment-discussion', memory: 'circuit-board', designer: 'symbol-color',
+    plan: 'checklist', automations: 'watch', catalog: 'extensions', research: 'search',
+    loop: 'sync', multi: 'organization', settings: 'gear', projects: 'folder-opened' };
+  for (const { command, title } of context.extension.packageJSON.contributes.commands) {
+    const target = command.split('.')[1];
+    if (icons[target]) rows.tools.push({ target, label: title, icon: icons[target] });
+  }
   function projectFile(editor) {
     const root = workspace.workspaceFolders?.[0];
     if (!editor || !root || workspace.getWorkspaceFolder(editor.document.uri)?.uri.toString() !== root.uri.toString()) return;
@@ -25,7 +48,7 @@ exports.activate = context => {
       const { selection, document } = editor;
       pending = { mindbaseAction: 'selection', editor: { intent: action, path,
         text: document.getText(selection), from: selection.start.line + 1, to: selection.end.line + 1 } };
-    } else if (action !== 'open') pending = { mindbaseAction: action };
+    } else if (action !== 'open') pending = typeof action === 'string' ? { mindbaseAction: action } : action;
     if (panel) {
       panel.reveal();
       flush();
@@ -36,6 +59,13 @@ exports.activate = context => {
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
     panel.onDidDispose(() => { panel = undefined; });
     panel.webview.onDidReceiveMessage(async msg => {
+      if (msg.type === 'sidebar') {
+        rows.folders = msg.projects.map(p => ({ label: p.name, icon: p.id === msg.id ? 'folder-opened' : 'folder',
+          target: { mindbaseAction: 'switchProject', id: p.id } }));
+        rows.chats = msg.sessions.map(s => ({ label: s.title || 'Chat', icon: 'comment',
+          description: s.status, target: { mindbaseAction: 'switchChat', key: s.key, id: msg.id } }));
+        refresh.fire();
+      }
       if (msg.type === 'ready') { ready = true; flush(); }
       if (msg.type === 'explorer') await commands.executeCommand('workbench.view.explorer');
       if (msg.type !== 'file') return;

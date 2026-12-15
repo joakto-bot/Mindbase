@@ -140,7 +140,7 @@ async function waitForIdle(why) {
 }
 
 async function build() {
-  await waitForIdle('building');
+  if (!args.has('--stage-now')) await waitForIdle('building');
   const started = Date.now();
   rmSync(STAGING, { recursive: true, force: true });
   run('npm', ['run', 'build']);
@@ -153,8 +153,24 @@ async function build() {
   writeFileSync(STAMP, String(started));
   log(`win-unpacked updated in ${Math.round((Date.now() - started) / 1000)} s`);
   if (pids.length) {
-    spawn(EXE, [], { cwd: TARGET, detached: true, stdio: 'ignore' }).unref();
-    log('Mindbase started again');
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.MINDBASE_WORKBENCH_URL;
+    const child = spawn(EXE, args.has('--open-project') ? [ROOT] : [], {
+      cwd: TARGET, detached: true, stdio: 'ignore', env
+    });
+    child.unref();
+    log('Mindbase started again, PID ' + child.pid);
+    for (let i = 0; i < 120; i++) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      try {
+        const info = JSON.parse(readFileSync(join(homedir(), '.mindbase', 'server.json'), 'utf8'));
+        if (info.pid !== child.pid) continue;
+        const response = await fetch('http://127.0.0.1:' + info.port + '/api/vscodium', { signal: AbortSignal.timeout(2000) });
+        if ((await response.json()).running) return log('Verified Mindbase API and VSCodium server');
+      } catch {}
+    }
+    throw new Error('Restart verification timed out');
   }
 }
 

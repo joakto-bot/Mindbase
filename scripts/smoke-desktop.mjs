@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 const profile = mkdtempSync(join(tmpdir(), 'mindbase-smoke-'));
 app.setPath('userData', profile);
+app.setLoginItemSettings = () => {};
 process.env.MINDBASE_DATA_DIR = join(profile, 'data');
 process.env.MINDBASE_PORT = '0';
 dialog.showErrorBox = (_, message) => { console.error(message); app.exit(1); };
@@ -45,7 +46,9 @@ app.on('browser-window-created', (_, win) => {
           await frame.executeJavaScript('void window.mbDesktop.setProject(' + JSON.stringify(project.id) + ')');
         } else if (ok && !opening && await frame.executeJavaScript('location.hash') === '#p=' + project.id &&
           new URL(contents.getURL()).searchParams.get('folder')?.endsWith('/Sample project')) {
-          console.log('Opening file from the project panel');
+          const sidebar = await contents.executeJavaScript(`[...document.querySelectorAll('.activitybar [aria-label]')].some(el => el.getAttribute('aria-label').includes('Mindbase'))`);
+          if (!sidebar) continue;
+          console.log('Verified native Mindbase activity bar. Opening file from the project panel');
           opening = true;
           await frame.executeJavaScript('window.mbDesktop.native({type:"file",path:"native-check.txt"})');
         }
@@ -62,4 +65,7 @@ app.on('browser-window-created', (_, win) => {
     app.quit();
   }, 240000).unref();
 });
-await import('../electron/main.mjs');
+if (process.env.MINDBASE_TEST_STAGING === '1') {
+  Object.defineProperty(process, 'resourcesPath', { value: join(process.cwd(), 'release', '.staging', 'win-unpacked', 'resources') });
+  await import('../release/.staging/win-unpacked/resources/app/electron/main.mjs');
+} else await import('../electron/main.mjs');

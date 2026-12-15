@@ -14,6 +14,16 @@
     "*"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "mindbaseHub", "title": "Mindbase", "icon": "hub.svg" }]
+    },
+    "views": {
+      "mindbaseHub": [
+        { "id": "mindbase.tools", "name": "Tools" },
+        { "id": "mindbase.chats", "name": "AI Chats" },
+        { "id": "mindbase.folders", "name": "Projects" }
+      ]
+    },
     "commands": [
       { "command": "mindbase.ask", "title": "Ask About Selection", "category": "Mindbase" },
       { "command": "mindbase.explain", "title": "Explain This Code", "category": "Mindbase" },
