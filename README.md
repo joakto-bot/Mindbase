@@ -26,7 +26,7 @@ Imagine you're building a booking page for a bike workshop. Start with a prompt 
 | --- | --- |
 | AI providers | Connect a subscription account. Configure API models or run a local model through Ollama. |
 | Project memory | Search notes by keyword or meaning using local embeddings. Keep shared preferences in `USER.md`. |
-| Editor and terminal | Edit files with Monaco or open the full VSCodium workbench with Open VSX extensions. Review changes and sync with GitHub. |
+| Editor and terminal | The desktop app opens VSCodium with Open VSX, native files, debugging and terminals. Press Ctrl+Alt+M to return to Mindbase or search for Mindbase in the command palette. |
 | Skills and tools | Choose skills and plugins per project, let Auto-pick select relevant tools, or extend Mindbase with custom views and commands. |
 | Automation | Schedule recurring prompts and project check-ins. Mindbase can keep running in the Windows tray. |
 

@@ -78,6 +78,33 @@ export default function Workbench() {
   live.current = { wb, projects: state.projects };
   const pendingFile = useRef(null);
   useEffect(() => {
+    if (!state.loaded || !window.mbDesktop) return;
+    const actions = { chat: 'claude.focusChat', research: 'claude.research', loop: 'claude.loop',
+      multi: 'claude.multi', memory: 'memory.open', plan: 'project.openPlan',
+      automations: 'automations.open', catalog: 'extensions.catalog', projects: 'project.open' };
+    const handle = e => {
+      if (e.source !== parent) return;
+      const action = e.data?.mindbaseAction;
+      const w = live.current.wb;
+      if (action === 'selection' && w.projectId) {
+        const { path, text, from, to, intent } = e.data.editor;
+        w.setChatScope('project');
+        const context = text ? { selection: { path, from, to, text } } : { attach: path };
+        if (intent === 'ask') w.focusChat({ mode: 'chat', ...context });
+        else {
+          const prompt = intent === 'explain' ? 'Explain this code' : 'Find bugs and improve this code. Edit the file directly';
+          w.sendToChat(prompt + (text ? ' in ' + path + ' lines ' + from + '-' + to + ':\n' + text : ' in @' + path))
+            .catch(error => toast(error.message, 'error'));
+        }
+      } else if (action === 'designer') w.revealView('ext:designer:library');
+      else if (action === 'settings') w.openEditor('settings');
+      else if (Object.hasOwn(actions, action)) w.runCommand(actions[action]);
+    };
+    window.addEventListener('message', handle);
+    window.mbDesktop.native({ type: 'ready' });
+    return () => window.removeEventListener('message', handle);
+  }, [state.loaded]);
+  useEffect(() => {
     const desk = window.mbDesktop;
     if (!state.loaded || !desk?.takeOpenRequest) return;
     const norm = (s) => s.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
@@ -122,7 +149,7 @@ export default function Workbench() {
     document.title = project ? `${project.name} - Mindbase` : 'Mindbase';
   }, [project]);
   useEffect(() => {
-    document.documentElement.style.setProperty('--titlebar-controls', window.mbDesktop ? '138px' : '0px');
+    document.documentElement.style.setProperty('--titlebar-controls', '0px');
   }, []);
 
   // keybindings, including two-step chords such as Ctrl+K Ctrl+T

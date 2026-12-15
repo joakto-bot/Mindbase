@@ -951,8 +951,17 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
   const { text, attach, selection, busy, uploading } = useSyncExternalStore(draft.subscribe, draft.read);
   const setText = draft.text;
   const setAttach = draft.files;
+  const [nativeFile, setNativeFile] = useState(null);
+  useEffect(() => {
+    if (!window.mbDesktop) return;
+    const update = e => {
+      if (e.source === parent && e.data?.mindbaseAction === 'context') setNativeFile(e.data.path);
+    };
+    window.addEventListener('message', update);
+    return () => window.removeEventListener('message', update);
+  }, []);
   const activeFile = project.id === wb.project?.id && wb.projectId === project.id
-    ? wb.tabs.find(t => t.id === wb.active && t.type === 'file')?.input.path : null;
+    ? nativeFile ?? wb.tabs.find(t => t.id === wb.active && t.type === 'file')?.input.path : null;
   const [excluded, setExcluded] = useState(null);
   useEffect(() => setExcluded(null), [activeFile]);
   const files = activeFile && !selection && activeFile !== excluded && !attach.includes(activeFile)

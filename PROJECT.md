@@ -11,7 +11,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 
 ## Context
 - For: developers and makers. Released free and public on GitHub, Windows first.
-- Stack: Electron, React/Vite, Node server, AI providers via CLI or API, SQLite + local embeddings for memory.
+- Stack: VSCodium desktop workbench hosted by Electron, bundled Mindbase extension with React/Vite views, Node server, AI providers via CLI or API, SQLite + local embeddings for memory.
 - Already built: chat modes (Plan, Loop, Deep Research), Auto and Multi model routing, Auto-pick of skills/plugins, per-project plugin sets, persistent memory, Designer, checkpoints, automations, VSCodium, GitHub sync (see README.md).
 - Order of work: 1 → 2 → re-plan goals 3–7 from the research backlog → 3 → 4 → 5 → 6 → 7.
   - Measure first, so every change can be judged against numbers.
@@ -104,6 +104,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-15: Made VSCodium the desktop workbench, bundled the Mindbase panel and AI editor commands, and verified project switching and native file contents in Electron.
 - 2026-12-15: Added image previews and copying to chat history while preserving file references for AI.
 - 2026-12-14: Added Designer 1.8 multi-page editing, shared palettes and linked export. Verified a three-page AI trial at three widths in Electron.
 - 2026-12-14: Nested Multi agents under their chats and kept agent titles searchable.

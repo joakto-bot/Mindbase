@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readJson, writeJson } from '../server/util.mjs';
 import { releaseUrl, latestRelease, fetchSha256, downloadFile, sha256, untar, findRoot } from '../server/vscodium-fetch.mjs';
 import { brandVSCodium } from '../server/vscodium-brand.mjs';
+import { cpSync } from 'node:fs';
 
 const BUILD = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'build');
 const PIN = join(BUILD, 'vscodium.json');
@@ -69,6 +70,7 @@ async function main() {
   const pin = process.argv.includes('--latest') ? await pinLatest() : readJson(PIN, null);
   if (!pin) throw new Error('build/vscodium.json is missing: run npm run vscodium -- --latest first');
   await fetchPinned(pin);
+  cpSync(join(BUILD, '..', 'electron', 'workbench'), join(DIR, 'extensions', 'mindbase'), { recursive: true });
   if (brandVSCodium(DIR)) console.log('Gave VSCodium the Mindbase name and logo (Mindbase Code)');
   if (existsSync(DIR)) console.log(`Size on disk: ${Math.round(dirSize(DIR) / 1048576)} MB`);
 }

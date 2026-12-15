@@ -1,0 +1,97 @@
+{
+  "name": "workbench",
+  "publisher": "mindbase",
+  "displayName": "Mindbase",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "*"
+  ],
+  "contributes": {
+    "commands": [
+      { "command": "mindbase.ask", "title": "Ask About Selection", "category": "Mindbase" },
+      { "command": "mindbase.explain", "title": "Explain This Code", "category": "Mindbase" },
+      { "command": "mindbase.fix", "title": "Fix or Improve This Code", "category": "Mindbase" },
+      {
+        "command": "mindbase.open",
+        "title": "Open Mindbase",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.chat",
+        "title": "AI Chat",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.memory",
+        "title": "Memory",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.designer",
+        "title": "Designer",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.plan",
+        "title": "Project Plan",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.automations",
+        "title": "Automations",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.catalog",
+        "title": "Plugin Catalog",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.settings",
+        "title": "Settings",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.research",
+        "title": "Deep Research",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.loop",
+        "title": "Start Loop",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.multi",
+        "title": "Multi",
+        "category": "Mindbase"
+      },
+      {
+        "command": "mindbase.projects",
+        "title": "Open Project",
+        "category": "Mindbase"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "mindbase.ask", "group": "mindbase@1" },
+        { "command": "mindbase.explain", "group": "mindbase@2" },
+        { "command": "mindbase.fix", "group": "mindbase@3" }
+      ]
+    },
+    "keybindings": [
+      { "command": "mindbase.ask", "key": "ctrl+shift+a", "when": "editorTextFocus" },
+      {
+        "command": "mindbase.open",
+        "key": "ctrl+alt+m"
+      }
+    ]
+  }
+}

@@ -3,11 +3,13 @@ import { app, BrowserWindow, dialog, ipcMain, shell, Menu, Tray, Notification, s
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { DATA_DIR } from '../server/util.mjs';
 import { capture } from './capture.mjs';
+import { openUrl } from '../server/vscodium.mjs';
+import { listProjects } from '../server/projects.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const STATE_FILE = join(homedir(), '.mindbase', 'window.json');
+const STATE_FILE = join(DATA_DIR, 'window.json');
 
 // must equal the appId in package.json: the installer's Start menu shortcut carries it, and Windows takes the
 // name and logo of notifications from that shortcut
@@ -97,8 +99,15 @@ function openRequestFrom(argv, cwd = process.cwd()) {
   }
   return null;
 }
-function projectOf(win) {
-  return new URLSearchParams(win.webContents.getURL().split('#')[1]).get('p');
+const projectIds = new WeakMap();
+const projectOf = win => projectIds.get(win);
+const projectPath = id => id && listProjects().find(p => p.id === id)?.dir;
+function projectAt(path, exact = false) {
+  const target = resolve(path).toLowerCase();
+  return listProjects().filter(p => {
+    const root = resolve(p.dir).toLowerCase();
+    return target === root || (!exact && target.startsWith(root + '\\'));
+  }).sort((a, b) => b.dir.length - a.dir.length)[0];
 }
 
 function readState() {
@@ -125,10 +134,27 @@ async function pickFolder(win = currentWindow()) {
 }
 
 let serverUrl = null;
+const configuredSessions = new WeakSet();
+function configureWebviews(session, origin) {
+  if (configuredSessions.has(session)) return;
+  configuredSessions.add(session);
+  session.webRequest.onHeadersReceived({ urls: [origin + '/*'] }, (details, done) => {
+    const headers = details.responseHeaders;
+    if (details.resourceType === 'mainFrame') {
+      const key = Object.keys(headers).find(k => k.toLowerCase() === 'content-security-policy');
+      if (key) headers[key] = headers[key].map(policy => policy.replace(
+        /frame-src ([^;]*)https:\/\/\*\.vscode-cdn\.net/,
+        'frame-src $1http://*.localhost:' + new URL(serverUrl).port,
+      ));
+    }
+    done({ responseHeaders: headers });
+  });
+}
 async function startDesktop() {
   serverMod = await import('../server/index.mjs');
   settingsMod = await import('../server/settings.mjs');
   serverUrl = (await serverMod.startServer({ pickFolder: () => pickFolder(), capture })).url;
+  process.env.MINDBASE_WORKBENCH_URL = serverUrl;
   serverMod.setDesktopNotifier((n) => {
     const focused = [...windows].find(w => w.isFocused());
     if (!focused || (n.projectId && projectOf(focused) !== n.projectId)) desktopNotify(n);
@@ -142,7 +168,9 @@ async function startDesktop() {
 
 async function createWindow(projectId, request) {
   if (hiddenWindow) showWindow();
-  const url = serverUrl;
+  if (request?.path) projectId = projectAt(request.path)?.id ?? null;
+  const { url } = await openUrl(projectPath(projectId), setting('theme', 'dark'));
+  const origin = new URL(url).origin;
   const st = readState();
   // A saved position on a monitor that is no longer connected would open the window off-screen.
   if (Number.isFinite(st.x) && Number.isFinite(st.y)) {
@@ -166,10 +194,9 @@ async function createWindow(projectId, request) {
     title: 'Mindbase',
     icon: join(here, '..', 'public', 'mindbase.ico'),
     backgroundColor: '#1f1f1f',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#181818', symbolColor: '#cccccc', height: 35 },
     webPreferences: {
       preload: join(here, 'preload.cjs'),
+      additionalArguments: ['--mindbase-origin=' + serverUrl],
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -177,6 +204,8 @@ async function createWindow(projectId, request) {
     },
   });
   windows.add(win);
+  configureWebviews(win.webContents.session, origin);
+  projectIds.set(win, projectId);
   if (request) requests.set(win, request);
   win.on('show', () => { if (hiddenWindow === win) hiddenWindow = null; });
   win.on('focus', () => {
@@ -197,11 +226,11 @@ async function createWindow(projectId, request) {
   });
   for (const ev of ['resize', 'move', 'close']) win.on(ev, () => saveState(win));
   win.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (/^https?:\/\//.test(target) && !target.startsWith(url)) shell.openExternal(target);
+    if (/^https?:\/\//.test(target) && new URL(target).origin !== origin) shell.openExternal(target);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, target) => {
-    if (!target.startsWith(url)) {
+    if (new URL(target).origin !== origin) {
       e.preventDefault();
       if (/^https?:\/\//.test(target)) shell.openExternal(target);
     }
@@ -214,18 +243,33 @@ async function createWindow(projectId, request) {
     }
   });
   win.on('closed', () => windows.delete(win));
-  await win.loadURL(projectId === undefined ? url : url + '#p=' + encodeURIComponent(projectId || ''));
+  await win.loadURL(url);
 }
+
+ipcMain.handle('mb:init', e => {
+  const win = senderWindow(e);
+  const folder = new URL(e.sender.getURL()).searchParams.get('folder');
+  if (folder) {
+    const path = folder.replace(/^\/(?=[a-z]:)/i, '');
+    const owner = projectAt(path, true);
+    projectIds.set(win, owner?.id ?? null);
+    if (!owner && !requests.has(win)) requests.set(win, { path, isDir: true });
+  } else if (projectOf(win)) projectIds.set(win, null);
+  return { projectId: projectOf(win) };
+});
+ipcMain.handle('mb:project', async (e, id) => {
+  const win = senderWindow(e);
+  if (!win || projectOf(win) === id) return;
+  const folder = projectPath(id);
+  if (id && !folder) return;
+  const { url } = await openUrl(folder, setting('theme', 'dark'));
+  projectIds.set(win, id);
+  if (new URL(url).searchParams.get('folder') !== new URL(win.webContents.getURL()).searchParams.get('folder'))
+    await win.loadURL(url);
+});
 
 Menu.setApplicationMenu(null);
 
-ipcMain.handle('mb:titlebar', (event, { color, symbolColor }) => {
-  try {
-    senderWindow(event)?.setTitleBarOverlay({ color, symbolColor, height: 35 });
-  } catch {
-    // older platforms without overlay support
-  }
-});
 ipcMain.handle('mb:pick-folder', e => pickFolder(senderWindow(e)));
 ipcMain.handle('mb:take-open-request', e => {
   const win = senderWindow(e);

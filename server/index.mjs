@@ -448,10 +448,14 @@ route('PUT', '/api/projects/:id/heartbeat', ({ id, body }) => {
 });
 route('POST', '/api/projects/:id/heartbeat/run', ({ id }) => (scheduler.runHeartbeat(id), { ok: true }));
 
-// ---------- embedded VSCodium (VS Code extensions from Open VSX) ----------
+// Standalone browser development only. Desktop owns the shared workbench's lifecycle.
 route('GET', '/api/vscodium', () => vscodium.status());
-route('POST', '/api/vscodium/install', () => vscodium.install());
-route('POST', '/api/vscodium/stop', async () => (await vscodium.stop(), { ok: true }));
+route('POST', '/api/vscodium/install', () => process.env.MINDBASE_WORKBENCH_URL ? vscodium.status() : vscodium.install());
+route('POST', '/api/vscodium/stop', async () => {
+  if (process.env.MINDBASE_WORKBENCH_URL) return { ok: false };
+  await vscodium.stop();
+  return { ok: true };
+});
 route('POST', '/api/vscodium/open', ({ body }) => {
   const id = String(body.projectId || '');
   const dir = id ? projects.getProject(id).dir : '';
@@ -495,6 +499,11 @@ route('POST', '/api/shutdown', () => {
 
 async function handle(req, res) {
   const host = String(req.headers.host || '');
+  if (/^[0-9a-v]{52}\.localhost:\d+$/.test(host) && host.endsWith(':' + PORT)) {
+    const asset = vscodium.webviewAsset(new URL(req.url, URL_BASE).pathname);
+    if (asset && existsSync(asset)) return serveFile(res, asset);
+    return send(res, 404, {});
+  }
   if (!ALLOWED_HOSTS.has(host) && !host.endsWith(':5173')) {
     res.writeHead(403);
     return res.end('Forbidden');

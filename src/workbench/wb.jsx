@@ -60,6 +60,9 @@ export function WorkbenchProvider({ children }) {
     if (window.mbDesktop) history.replaceState(history.state, '', '#p=' + encodeURIComponent(projectId || ''));
   }, [projectId]);
   const [project, setProject] = useState(null);
+  useEffect(() => {
+    if (state.loaded && (!projectId || project?.id === projectId)) window.mbDesktop?.setProject(projectId);
+  }, [state.loaded, projectId, project?.id]);
   const [layout, setLayoutState] = useState(() => loadJSON('mb-layout', DEFAULT_LAYOUT));
   const [tabs, setTabsState] = useState([]);
   const [grid, setGridState] = useState(() => {
@@ -172,7 +175,7 @@ export function WorkbenchProvider({ children }) {
   const tabsKey = `mb-tabs:${projectId || 'none'}`;
   useEffect(() => {
     // restore the tabs and the group layout of this project
-    const saved = loadArr(tabsKey);
+    const saved = loadArr(tabsKey).filter(tab => !window.mbDesktop || tab.type !== 'vscodium');
     const list = saved.length ? saved.map((t) => ({ ...t, dirty: false })) : [{ id: 'welcome', type: 'welcome', input: {}, ...EDITOR_META.welcome() }];
     setTabs(list);
     let g = null;
@@ -217,6 +220,7 @@ export function WorkbenchProvider({ children }) {
   // opts: { preview, title, icon, id, group: groupId, side: 'left'|'right'|'up'|'down' (new group next to `group` or the focused one) }
   const openEditor = useCallback(
     (type, input = {}, opts = {}) => {
+      if (type === 'vscodium' && window.mbDesktop) return window.mbDesktop.native({ type: 'explorer' });
       const id = opts.id || keyOf(type, input);
       const meta = (EDITOR_META[type] || (() => ({ title: type, icon: 'file' })))(input);
       const list = tabsRef.current;
@@ -407,6 +411,7 @@ export function WorkbenchProvider({ children }) {
     (path, opts = {}) => {
       const custom = !opts.asText && editorForFile(path);
       if (custom) return openEditor('webview', { ext: custom.ext, editor: custom.id, url: custom.url, title: baseName(path), icon: custom.icon, input: { path } }, { preview: opts.preview });
+      if (window.mbDesktop) return window.mbDesktop.native({ type: 'file', path, line: opts.line, col: opts.col, preview: opts.preview });
       const id = openEditor('file', { path, line: opts.line, col: opts.col }, { preview: opts.preview });
       if (opts.line) setTimeout(() => editorApis.current.get(id)?.reveal?.(opts.line, opts.col), 60);
       return id;

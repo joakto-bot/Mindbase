@@ -1,5 +1,5 @@
-// Embedded VSCodium: the real VS Code workbench (MIT-licensed VSCodium build) served locally by its own
-// "reh-web" server, shown in a Mindbase editor tab. Extensions come from Open VSX, the open registry VSCodium uses
+// Desktop VSCodium workbench served locally by its own "reh-web" server.
+// Extensions come from Open VSX, the open registry VSCodium uses
 // (the Microsoft Marketplace may only be used by Microsoft's VS Code). The installer ships it in resources/vscodium
 // (see scripts/fetch-vscodium.mjs); in development it is downloaded on first use into ~/.mindbase/vscodium, verified
 // with the release's SHA-256. Started on demand on 127.0.0.1 with a random connection token, so other local
@@ -44,6 +44,12 @@ export function resolveServer(resourcesDir, root, devDir = DEV_DIR) {
 const DEV_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'build', 'vscodium');
 
 const current = () => resolveServer(process.resourcesPath, ROOT);
+
+export function webviewAsset(pathname) {
+  if (!['/index.html', '/service-worker.js', '/fake.html'].includes(pathname)) return;
+  const dir = current()?.dir;
+  if (dir) return join(dir, 'out/vs/workbench/contrib/webview/browser/pre', pathname.slice(1));
+}
 
 // Once the bundled copy is in use, earlier downloads only take space. Settings and extensions stay. Best effort:
 // a locked file (a dev instance still running its copy, antivirus) must not stop VSCodium from starting.
@@ -155,7 +161,12 @@ async function waitUp(port, ms = 30000) {
   return false;
 }
 
-export async function start() {
+let starting;
+export function start() {
+  return starting ??= launch().finally(() => { starting = null; });
+}
+
+async function launch() {
   if (server) return server;
   const c = current();
   if (!c) throw new Error('Mindbase Code is not downloaded yet.');
@@ -224,7 +235,8 @@ function writeMachineSettings(scheme) {
 
 // URL that opens a folder in the embedded workbench. The token is passed once and kept as a cookie.
 export async function openUrl(folder, scheme = 'dark') {
-  writeMachineSettings(scheme);
+  // Windows can lock this file while the running workbench reads it.
+  if (!server && !starting) writeMachineSettings(scheme);
   const s = await start();
   const q = new URLSearchParams({ tkn: s.token });
   if (folder) q.set('folder', `/${folder.replace(/\\/g, '/').replace(/^\/+/, '')}`);

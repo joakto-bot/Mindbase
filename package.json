@@ -8,8 +8,9 @@
   "main": "electron/main.mjs",
   "scripts": {
     "build": "vite build",
-    "app": "electron .",
-    "start": "npm run build && electron .",
+    "app": "npm run vscodium && node scripts/desktop.mjs .",
+    "test:desktop": "npm run vscodium && node scripts/desktop.mjs scripts/smoke-desktop.mjs",
+    "start": "npm run build && npm run app",
     "dev": "vite",
     "server": "node server/index.mjs",
     "test": "node --test --no-warnings memory-engine/ server/ scripts/",
