@@ -9,6 +9,8 @@
   "scripts": {
     "build": "vite build",
     "app": "npm run vscodium && node scripts/desktop.mjs .",
+    "app:rust": "node scripts/rust-desktop.mjs",
+    "test:rust": "node scripts/rust-desktop.mjs --test",
     "test:desktop": "npm run vscodium && node scripts/desktop.mjs scripts/smoke-desktop.mjs",
     "start": "npm run build && npm run app",
     "dev": "vite",
