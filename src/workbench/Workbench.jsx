@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store.jsx';
 import { api } from '../lib/api.js';
+import { useNativeLibrary } from './nativeLibrary.js';
 import { useWB, useCommands } from './wb.jsx';
 import { Sash, I } from './parts.jsx';
 import TitleBar from './TitleBar.jsx';
@@ -70,6 +71,7 @@ export default function Workbench() {
   const { state, toast, saveSettings } = useStore();
   const wb = useWB();
   const { layout, setLayout, project, projectId, runCommand } = wb;
+  useNativeLibrary(wb, state.loaded, toast);
   const [creating, setCreating] = useState(null); // null | {} | { clone: true } | { dir }
 
   // "Open with Mindbase" / `mindbase <path>`: open the project that holds the path,
@@ -122,6 +124,12 @@ export default function Workbench() {
         else w.revealView('extensions');
       }
       else if (action === 'settings') w.openEditor('settings');
+      else if (action === 'aiSettings') w.openEditor('settings', { section: 'ai' });
+      else if (['skills', 'sources', 'catalog'].includes(action)) w.openEditor('catalog', { section: action === 'catalog' ? 'plugins' : action, request: Date.now() });
+      else if (action === 'addon') {
+        const ext = w.extensions.find(x => x.id === e.data.id);
+        if (ext) w.openEditor('extension', { id: ext.id, name: ext.name });
+      }
       else if (Object.hasOwn(actions, action)) w.runCommand(actions[action]);
     };
     window.addEventListener('message', handle);

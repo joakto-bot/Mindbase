@@ -6,8 +6,8 @@ import { Hint } from './ui.jsx';
 
 const PAGE = 60;
 
-export default function Catalog({ embedded }) {
-  const [tab, setTab] = useState('plugins');
+export default function Catalog({ embedded, initialTab = 'plugins' }) {
+  const [tab, setTab] = useState(initialTab);
   return (
     <div className="pad" style={{ display: 'grid', gap: 16 }}>
       {!embedded && (
@@ -62,6 +62,7 @@ function Plugins() {
     setBusy((b) => ({ ...b, [p.id]: true }));
     try {
       await api.post(`/api/plugins/${action}`, { id: p.id });
+      window.dispatchEvent(new Event('libraryChanged'));
       toast(action === 'install' ? `Installed ${p.name}. Turn it on in the projects that need it.` : `Uninstalled ${p.name}.`, 'good');
       await load();
     } catch (e) {
@@ -145,6 +146,7 @@ function Skills() {
         if (!ok) return;
       }
       await api.post('/api/skills/import', { dir: s.dir, acceptRisk: scan.level === 'high' });
+      window.dispatchEvent(new Event('libraryChanged'));
       toast(`Skill ${s.name} is in the library. Turn it on in a project, or let Auto-pick choose it.`, 'good');
       load();
       if (repo) setRepo((r) => ({ ...r, skills: r.skills.map((x) => (x.dir === s.dir ? { ...x, imported: true } : x)) }));
@@ -166,6 +168,7 @@ function Skills() {
     if (!window.confirm(`Remove skill ${folder} from the Mindbase library?`)) return;
     try {
       await api.del(`/api/skills/${encodeURIComponent(folder)}`);
+      window.dispatchEvent(new Event('libraryChanged'));
       load();
     } catch (e) {
       toast(e.message, 'error');

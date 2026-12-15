@@ -15,9 +15,18 @@
   ],
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "mindbaseHub", "title": "Mindbase", "icon": "hub.svg" }]
+      "activitybar": [
+        { "id": "mindbaseHub", "title": "Mindbase", "icon": "hub.svg" },
+        { "id": "mindbaseAI", "title": "AI Plugins", "icon": "plugins.svg" }
+      ]
     },
     "views": {
+      "mindbaseAI": [
+        { "id": "mindbase.library", "name": "Manage" },
+        { "id": "mindbase.plugins", "name": "Installed Plugins" },
+        { "id": "mindbase.skills", "name": "Skills" },
+        { "id": "mindbase.addons", "name": "Mindbase Extensions" }
+      ],
       "mindbaseHub": [
         { "id": "mindbase.tools", "name": "Tools" },
         { "id": "mindbase.chats", "name": "AI Chats" },
@@ -25,6 +34,9 @@
       ]
     },
     "commands": [
+      { "command": "mindbase.refreshLibrary", "title": "Refresh AI Plugins", "icon": "$(refresh)" },
+      { "command": "mindbase.enableItem", "title": "Enable for Project", "icon": "$(add)" },
+      { "command": "mindbase.disableItem", "title": "Disable for Project", "icon": "$(remove)" },
       { "command": "mindbase.allTools", "title": "Search All Tools", "category": "Mindbase", "icon": "$(search)" },
       { "command": "mindbase.ask", "title": "Ask About Selection", "category": "Mindbase" },
       { "command": "mindbase.explain", "title": "Explain This Code", "category": "Mindbase" },
@@ -91,7 +103,16 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        { "command": "mindbase.enableItem", "when": "false" },
+        { "command": "mindbase.disableItem", "when": "false" }
+      ],
+      "view/item/context": [
+        { "command": "mindbase.enableItem", "when": "viewItem == mindbase.off", "group": "inline" },
+        { "command": "mindbase.disableItem", "when": "viewItem == mindbase.on", "group": "inline" }
+      ],
       "view/title": [
+        { "command": "mindbase.refreshLibrary", "when": "view == mindbase.library", "group": "navigation" },
         { "command": "mindbase.allTools", "when": "view == mindbase.tools", "group": "navigation" }
       ],
       "editor/context": [

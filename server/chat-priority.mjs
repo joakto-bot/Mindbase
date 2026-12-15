@@ -1,3 +1,9 @@
+// A greeting should not lock in an empty tool set or a cheap model for the first real task.
+export function deferSelection(task, options, repick) {
+  return !repick && !options.autoOnce && options.route !== 'multi' &&
+    /^(hi|hello|hey|thanks|thank you|cześć|czesc|hej|siema|dzień dobry|dzien dobry|dzięki|dzieki|dziękuję|dziekuje)[!. ]*$/iu.test(String(task).trim());
+}
+
 export function shouldPick(s, repick) {
   return !!s.options.autoPick && (repick || (!s.pick && !s.pickFailed));
 }

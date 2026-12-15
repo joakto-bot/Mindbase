@@ -5,11 +5,17 @@ exports.activate = context => {
   const origin = process.env.MINDBASE_WORKBENCH_URL;
   if (!origin) return;
   let panel, ready, pending, lastPath;
-  const rows = { tools: [], folders: [], chats: [] };
+  const rows = { tools: [], folders: [], chats: [], library: [
+    { label: 'Plugin Catalog', icon: 'library', target: 'catalog' },
+    { label: 'Import Skills', icon: 'cloud-download', target: 'skills' },
+    { label: 'Marketplace Sources', icon: 'repo', target: 'sources' },
+    { label: 'AI Settings', icon: 'gear', target: 'aiSettings' },
+  ], plugins: [], skills: [], addons: [] };
+  const libraryLinks = rows.library;
   const refresh = new vscode.EventEmitter();
   context.subscriptions.push(refresh, commands.registerCommand('mindbase.navigate', data => show(data)));
   for (const id of Object.keys(rows)) {
-    context.subscriptions.push(window.registerTreeDataProvider('mindbase.' + id, {
+    const tree = window.createTreeView('mindbase.' + id, { treeDataProvider: {
       onDidChangeTreeData: refresh.event,
       getChildren: row => row ? row.children || [] : rows[id],
       getTreeItem(row) {
@@ -17,10 +23,18 @@ exports.activate = context => {
         if (row.children) item.id = 'group:' + row.label;
         item.iconPath = new vscode.ThemeIcon(row.icon);
         item.description = row.description;
+        item.tooltip = row.tooltip;
+        if (row.toggle) item.contextValue = row.toggle.enabled ? 'mindbase.on' : 'mindbase.off';
         if (row.target) item.command = { command: 'mindbase.navigate', title: row.label, arguments: [row.target] };
         return item;
       }
-    }));
+    } });
+    context.subscriptions.push(tree);
+    if (['library', 'plugins', 'skills', 'addons'].includes(id)) {
+      context.subscriptions.push(tree.onDidChangeVisibility(({ visible }) => {
+        if (visible && ready) panel?.webview.postMessage({ mindbaseAction: 'refreshLibrary' });
+      }));
+    }
   }
   const icons = { chat: 'comment-discussion', memory: 'circuit-board', designer: 'symbol-color',
     plan: 'checklist', automations: 'watch', catalog: 'extensions', research: 'search',
@@ -81,6 +95,13 @@ exports.activate = context => {
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
     panel.onDidDispose(() => { panel = undefined; });
     panel.webview.onDidReceiveMessage(async msg => {
+      if (msg.type === 'library') {
+        rows.library = [msg.project
+          ? { label: msg.project, icon: 'folder-opened', description: 'Configure', target: { mindbaseAction: 'command', id: 'project.plugins' } }
+          : { label: 'Open Project', icon: 'folder-opened', target: 'projects' }, ...libraryLinks];
+        for (const id of ['plugins', 'skills', 'addons']) rows[id] = msg[id];
+        refresh.fire();
+      }
       if (msg.type === 'tools') updateTools(msg);
       if (msg.type === 'sidebar') {
         const waiting = msg.sessions.filter(s => s.status === 'permission').length;
@@ -119,7 +140,10 @@ exports.activate = context => {
     }
   }
   for (const { command } of context.extension.packageJSON.contributes.commands)
-    context.subscriptions.push(commands.registerCommand(command, command === 'mindbase.allTools' ? pickTool : () => show(command.split('.')[1])));
+    context.subscriptions.push(commands.registerCommand(command, command === 'mindbase.allTools' ? pickTool :
+      ['mindbase.enableItem', 'mindbase.disableItem'].includes(command)
+        ? row => row?.toggle && show({ mindbaseAction: 'toggleLibrary', ...row.toggle })
+        : () => show(command.split('.')[1])));
   const menuKeys = new Set(Object.values(require('./menus.json')).flat().filter(Boolean).map(entry => entry[1]));
   for (const id of menuKeys) {
     if (!id.startsWith('@')) context.subscriptions.push(commands.registerCommand('mindbase.menu.' + id,

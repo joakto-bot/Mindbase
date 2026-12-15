@@ -118,7 +118,7 @@ const detailCache = new Map();
 
 // Everything the UI needs for the plugin screens. Installed plugins get full details; catalog entries get
 // details when their source sits inside the marketplace clone.
-export function listPlugins() {
+export function listPlugins({ installedOnly = false } = {}) {
   const installed = installedMap();
   const out = [];
   const seen = new Set();
@@ -127,6 +127,7 @@ export function listPlugins() {
       const id = `${entry.name}@${mk.name}`;
       seen.add(id);
       const inst = installed[id];
+      if (installedOnly && !inst) continue;
       let details = null;
       const key = inst ? inst.installPath : `${mk.root}:${entry.name}`;
       if (detailCache.has(key)) details = detailCache.get(key);

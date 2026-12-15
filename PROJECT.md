@@ -59,7 +59,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
   - [x] Screenshot review loop against the checklist (ui_screenshot in Mindbase's own Chromium instead of Playwright, with an in-page audit)
   - [ ] State and form rules in the ui-quality skill, DESIGN.md and ui_check: loading, empty, error states; inline errors; input kept; no double submit (#5)
 - [~] Smart context: plugins, tokens and memory
-  - [ ] Measure and tune Auto-pick; "always on" / "never" toggles in the chat; A/B cap 3 vs 8 skills on labelled tasks (#13)
+  - [~] Measure and tune Auto-pick; "always on" / "never" toggles in the chat; A/B cap 3 vs 8 skills on labelled tasks (#13)
   - [x] Cost per turn and per task in the UI (Settings → Token Usage done); model routing per step (Auto picks a model per message, Multi per part)
   - [~] P1 Context trimming and prompt caching (task-aware memory brief and bridge cache accounting implemented, token savings unmeasured)
   - [~] P1 Sticky Auto routing and fast default router implemented. Measure incremental cache restart cost beyond observed fresh input (#6)
@@ -74,6 +74,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
+- [x] Manage AI plugins, skills and extensions from the VSCodium activity bar
 - [x] Show image attachments above sent messages with enlargement and clipboard copy
 - [x] Collapse Multi agents under their conversation in AI Chats
 - [x] Active file context, selection actions and large text attachments in chat
@@ -104,6 +105,9 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-15: Added the native AI Plugins sidebar with project toggles, skills and extension links. Verified project controls in Electron and toggle logic separately.
+- 2026-12-15: Reduced Auto-pick prompt size by 28% on a local sample and deferred tool and model selection for greetings. All 80 server tests passed.
+- 2026-12-15: Restored AI chat at startup while keeping the empty VSCodium secondary sidebar closed. Verified both Quick Chat and project startup in Electron.
 - 2026-12-15: Kept one native tab strip, closed right panels at startup and verified 23 px of caption clearance at four widths in Electron.
 - 2026-12-15: Removed the Mindbase top menu and integrated Windows caption buttons into the VSCodium menu bar. Verified the reserved space and AI menu in Electron.
 - 2026-12-15: Added Project, AI and Mindbase to the VSCodium menu bar and project actions to File. Verified opening AI Accounts and Models through the menu in Electron.

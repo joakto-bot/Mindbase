@@ -129,7 +129,7 @@ function EditorFor({ tab, visible, onNewProject }) {
     case 'projectExtensions':
       return needs(<ProjectExtensions project={p} onSaved={wb.reloadProject} onCatalog={() => wb.openEditor('catalog')} />);
     case 'catalog':
-      return <Catalog embedded />;
+      return <Catalog embedded key={tab.input.request} initialTab={tab.input.section} />;
     case 'automations':
       return <Automations />;
     case 'vscodium':

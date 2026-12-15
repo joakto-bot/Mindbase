@@ -35,7 +35,8 @@ app.on('browser-window-created', (_, win) => {
         const ok = await frame.executeJavaScript('!!window.mbDesktop && document.querySelector("#root")?.innerText.length > 10').catch(() => false);
         if (ok && !project) {
           const clean = await frame.executeJavaScript(`!!document.querySelector('.wb.embedded > .wb-main') &&
-            !document.querySelector('.auxbar, .tabsbar') &&
+            document.querySelector('.auxbar textarea')?.offsetHeight > 0 &&
+            !document.querySelector('.tabsbar') &&
             !document.querySelector('.wb > .titlebar, .wb > .statusbar, .wb-main > .activitybar, .wb-main > .sidebar') &&
             document.querySelector('.wb-main').clientHeight >= innerHeight - 1`);
           if (!clean) continue;
@@ -129,8 +130,16 @@ app.on('browser-window-created', (_, win) => {
         } else if (ok && !opening && await frame.executeJavaScript('location.hash') === '#p=' + project.id &&
           new URL(contents.getURL()).searchParams.get('folder')?.endsWith('/Sample project')) {
           const sidebar = await contents.executeJavaScript(`[...document.querySelectorAll('.activitybar [aria-label]')].some(el => el.getAttribute('aria-label').includes('Mindbase'))`);
-          if (!sidebar) continue;
-          console.log('Verified native Mindbase activity bar. Opening file from the project panel');
+          if (!sidebar || !await frame.executeJavaScript("document.querySelector('.auxbar textarea')?.offsetHeight > 0")) continue;
+          const library = await contents.executeJavaScript(`(() => {
+            const sidebar = document.querySelector('.sidebar')?.innerText || '';
+            if (sidebar.includes('Import Skills') && sidebar.includes('Sample project')) return true;
+            const icon = document.querySelector('.activitybar [aria-label*="AI Plugins"]');
+            if (icon && icon.getAttribute('aria-selected') !== 'true') icon.click();
+            return false;
+          })()`);
+          if (!library) continue;
+          console.log('Verified native AI Plugins sidebar with project controls. Opening file from the project panel');
           opening = true;
           await frame.executeJavaScript('window.mbDesktop.native({type:"file",path:"native-check.txt"})');
         }

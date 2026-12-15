@@ -7,6 +7,7 @@ import { createTerminal } from './terminal.mjs';
 import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const HOME = homedir();
@@ -131,6 +132,22 @@ function fromShim(cmdPath) {
   if (!m) return null;
   const target = join(dirname(cmdPath), m[1]);
   if (!existsSync(target)) return null;
+  // The npm launcher spawns codex.exe without forwarding windowsHide.
+  if (process.platform === 'win32' && /\\@openai\\codex\\bin\\codex\.js$/i.test(target)) {
+    const arch = { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
+    if (arch) {
+      let root = dirname(dirname(target));
+      try {
+        root = dirname(createRequire(target).resolve('@openai/codex-win32-' + process.arch + '/package.json'));
+      } catch {
+        // Some installations bundle vendor directly in the main package.
+      }
+      const binary = join(root, 'vendor', arch + '-pc-windows-msvc', 'bin', 'codex.exe');
+      if (existsSync(binary)) return { cmd: binary, pre: [], env: {
+        CODEX_MANAGED_BY_NPM: '1', OSC7577_TOKEN: undefined, PROGRAM_RESUME_TOKEN: undefined,
+      } };
+    }
+  }
   return m[2].toLowerCase() === 'exe' ? { cmd: target, pre: [], env: {} } : { cmd: process.execPath, pre: [target], env: NODE_ENV };
 }
 

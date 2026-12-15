@@ -66,7 +66,7 @@ export function WorkbenchProvider({ children }) {
   const layoutKey = window.mbDesktop?.native ? 'mb-native-layout' : 'mb-layout';
   const [layout, setLayoutState] = useState(() => {
     const saved = loadJSON(layoutKey, DEFAULT_LAYOUT);
-    return window.mbDesktop?.native ? { ...saved, sidebar: false, panel: false, aux: false } : saved;
+    return window.mbDesktop?.native ? { ...saved, sidebar: false, panel: false, aux: true } : saved;
   });
   const [tabs, setTabsState] = useState([]);
   const [grid, setGridState] = useState(() => {

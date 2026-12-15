@@ -1,5 +1,5 @@
 import { codexContext } from './codex-context.mjs';
-import { shouldPick, pickerWarning } from './chat-priority.mjs';
+import { deferSelection, shouldPick, pickerWarning } from './chat-priority.mjs';
 // AI chat sessions, driven from the UI. With Claude (subscription or an API provider) there is one `claude -p`
 // stream-json process per conversation: the user's own Claude Code with full CLI quality. With another signed-in
 // app (Codex, Gemini CLI, Copilot CLI, Qwen Code) engines.mjs runs one headless process per turn and its events
@@ -1135,16 +1135,17 @@ export function send(projectId, key, body) {
 // Auto routing runs before every turn of an Auto chat. Auto-pick of skills runs once per conversation (or on
 // request), before the first turn that needs it.
 async function startTurn(s, prompt, task, repick) {
-  if (!s.contextQuery || repick || s.loop?.pilot) s.contextQuery = String(task || '').slice(0, 500);
+  const defer = !s.loop?.active && !s.parent && deferSelection(task, s.options, repick);
+  if (!defer && (!s.contextQuery || repick || s.loop?.pilot)) s.contextQuery = String(task || '').slice(0, 500);
   let engine = false;
-  if (s.options.route === 'auto') await autoRoute(s, task, repick).catch(() => {});
+  if ((!defer || s.stickyRoute) && s.options.route === 'auto') await autoRoute(s, task, repick).catch(() => {});
   else if (s.options.route === 'multi' && !s.parent) leadRoute(s);
   try {
     engine = isEngineKind(getProvider(s.options.provider).kind);
   } catch {
     // sendRaw reports a missing provider
   }
-  if (!engine && shouldPick(s, repick) && multiAllows(multiModels(s), { provider: 'subscription', model: 'haiku' })) {
+  if (!defer && !engine && shouldPick(s, repick) && multiAllows(multiModels(s), { provider: 'subscription', model: 'haiku' })) {
     s.status = 'running';
     broadcast({ t: 'transient', key: s.key, text: 'Choosing skills and plugins for this task…' });
     emitMeta(s);
