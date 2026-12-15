@@ -43,7 +43,18 @@ app.on('browser-window-created', (_, win) => {
             if (!visible) continue;
             const titles = await contents.executeJavaScript(`[...document.querySelectorAll('.titlebar .menubar-menu-title')].map(el => el.textContent.trim())`);
             console.log('Top menus', titles.join(', '));
-            if (!['File', 'Edit', 'Project', 'AI', 'Mindbase'].every(name => titles.includes(name))) continue;
+            if (titles.includes('Mindbase') || !['File', 'Edit', 'Project', 'AI'].every(name => titles.includes(name))) continue;
+            if (process.platform === 'win32') {
+              const overlay = await contents.executeJavaScript(`(() => {
+                const area = navigator.windowControlsOverlay?.getTitlebarAreaRect();
+                const bar = document.querySelector('.part.titlebar');
+                const controls = bar.querySelector('.titlebar-right .window-controls-container');
+                return [innerWidth - area.width, controls?.offsetWidth, area.height, bar.offsetHeight];
+              })()`);
+              console.log('Window controls and title bar', overlay);
+              const [width, reserved, height, barHeight] = overlay;
+              if (!width || !reserved || Math.abs(width - reserved) > 2 || !height || height > barHeight + 1) continue;
+            }
             if (!menuChecked) {
               const point = await contents.executeJavaScript(`(async () => {
                 const ai = [...document.querySelectorAll('.titlebar .menubar-menu-title')].find(el => el.textContent.trim() === 'AI');

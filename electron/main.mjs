@@ -192,6 +192,14 @@ async function createWindow(projectId, request) {
     minHeight: 480,
     show: false,
     title: 'Mindbase',
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: {
+        color: '#00000000',
+        symbolColor: setting('theme', 'dark') === 'light' ? '#333333' : '#cccccc',
+        height: 35,
+      },
+    }),
     icon: join(here, '..', 'public', 'mindbase.ico'),
     backgroundColor: '#1f1f1f',
     webPreferences: {

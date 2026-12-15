@@ -36,23 +36,5 @@
     ["Token Usage and Limits", "ai.usage"],
     ["Plugins and Skills", "claude.aiPlugins"],
     ["Plugin Catalog", "extensions.catalog"]
-  ],
-  "Mindbase": [
-    ["Search All Tools...", "@allTools"],
-    ["Open Mindbase", "@open"],
-    ["Designer", "@designer"],
-    ["Automations", "@automations"],
-    ["Memory", "workbench.view.memory"],
-    null,
-    ["Extensions", "workbench.view.extensions"],
-    ["Create Extension...", "extensions.create"],
-    ["Open Extensions Folder", "extensions.openFolder"],
-    null,
-    ["Settings", "@settings"],
-    ["Color Theme...", "workbench.action.selectTheme"],
-    ["Welcome", "help.welcome"],
-    ["Documentation", "help.readme"],
-    ["How Memory Works", "help.memoryGuide"],
-    ["How to Write Extensions", "help.extensionsGuide"]
   ]
 }
