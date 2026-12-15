@@ -34,6 +34,10 @@ app.on('browser-window-created', (_, win) => {
         if (!frame.url.includes('?workbench')) continue;
         const ok = await frame.executeJavaScript('!!window.mbDesktop && document.querySelector("#root")?.innerText.length > 10').catch(() => false);
         if (ok && !project) {
+          const clean = await frame.executeJavaScript(`!!document.querySelector('.wb.embedded > .wb-main > .auxbar') &&
+            !document.querySelector('.wb > .titlebar, .wb > .statusbar, .wb-main > .activitybar, .wb-main > .sidebar') &&
+            document.querySelector('.wb-main').clientHeight >= innerHeight - 1`);
+          if (!clean) continue;
           console.log('Mindbase loaded inside VSCodium');
           const dir = join(profile, 'Sample project');
           const origin = new URL(frame.url).origin;

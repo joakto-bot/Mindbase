@@ -346,15 +346,16 @@ export default function Workbench() {
     [wb.active, wb.tabs, wb.chatKey, projectId, project, state.projects, state.settings.theme],
   );
 
-  const auxOnRight = true;
+  const embedded = !!window.mbDesktop?.native;
   return (
-    <div className="wb">
-      <TitleBar />
+    <div className={embedded ? 'wb embedded' : 'wb'}>
+      {!embedded && <TitleBar />}
       <div className="wb-main">
-        <ActivityBar />
+        {!embedded && <ActivityBar />}
         {layout.sidebar && (
           <>
             <aside className="sidebar" style={{ width: layout.sideWidth }}>
+              {embedded && <button className="embedded-close" aria-label="Close side bar" onClick={() => setLayout({ sidebar: false })}><I name="close" /></button>}
               <SideBar onNewProject={(o) => setCreating(o || {})} />
             </aside>
             <Sash onDrag={(d) => setLayout((l) => ({ sideWidth: Math.max(170, Math.min(700, l.sideWidth + d)) }))} />
@@ -371,7 +372,7 @@ export default function Workbench() {
             </>
           )}
         </div>
-        {layout.aux && auxOnRight && (
+        {layout.aux && (
           <>
             <Sash onDrag={(d) => setLayout((l) => ({ auxWidth: Math.max(300, Math.min(900, l.auxWidth - d)) }))} />
             <aside className="auxbar" style={{ width: layout.auxWidth }}>
@@ -389,7 +390,7 @@ export default function Workbench() {
           </>
         )}
       </div>
-      <StatusBar />
+      {!embedded && <StatusBar />}
       <QuickInput />
       {creating && (
         <NewProject

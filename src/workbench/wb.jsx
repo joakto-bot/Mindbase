@@ -63,7 +63,11 @@ export function WorkbenchProvider({ children }) {
   useEffect(() => {
     if (state.loaded && (!projectId || project?.id === projectId)) window.mbDesktop?.setProject(projectId);
   }, [state.loaded, projectId, project?.id]);
-  const [layout, setLayoutState] = useState(() => loadJSON('mb-layout', DEFAULT_LAYOUT));
+  const layoutKey = window.mbDesktop?.native ? 'mb-native-layout' : 'mb-layout';
+  const [layout, setLayoutState] = useState(() => {
+    const saved = loadJSON(layoutKey, DEFAULT_LAYOUT);
+    return window.mbDesktop?.native ? { ...saved, sidebar: false, panel: false } : saved;
+  });
   const [tabs, setTabsState] = useState([]);
   const [grid, setGridState] = useState(() => {
     const g = makeGroup();
@@ -154,10 +158,10 @@ export function WorkbenchProvider({ children }) {
   const setLayout = useCallback((patch) => {
     setLayoutState((l) => {
       const next = { ...l, ...(typeof patch === 'function' ? patch(l) : patch) };
-      localStorage.setItem('mb-layout', JSON.stringify(next));
+      localStorage.setItem(layoutKey, JSON.stringify(next));
       return next;
     });
-  }, []);
+  }, [layoutKey]);
   const showView = useCallback(
     (view) =>
       setLayout((l) => {

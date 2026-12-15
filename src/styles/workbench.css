@@ -5,6 +5,31 @@
   grid-template-rows: 35px minmax(0, 1fr) 22px;
 }
 
+.wb.embedded {
+  grid-template-rows: minmax(0, 1fr);
+}
+.embedded .sidebar {
+  position: relative;
+}
+.embedded .sidebar .pane-title {
+  padding-right: 36px;
+}
+.embedded-close {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.embedded-close:hover {
+  background: var(--wb-border);
+}
+
 /* ---------- title bar ---------- */
 .titlebar {
   display: flex;

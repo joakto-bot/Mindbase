@@ -51,7 +51,7 @@ export default function EditorArea({ onNewProject }) {
 
   return (
     <div className="editor-area">
-      {tabs.length > 0 && (
+      {tabs.length > 0 && !(window.mbDesktop?.native && tabs.length === 1 && cur?.type === 'welcome') && (
         <div className="tabsbar" role="tablist" onDoubleClick={(e) => e.target === e.currentTarget && wb.runCommand('workbench.action.files.newFile')}>
           {tabs.map((t) => (
             <div
