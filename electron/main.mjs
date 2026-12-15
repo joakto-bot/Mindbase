@@ -217,9 +217,14 @@ async function createWindow(projectId, request) {
     // startup or resize when Electron can report an empty overlay rectangle.
     win.webContents.on('dom-ready', () => {
       void win.webContents.insertCSS(`
-        .monaco-workbench:not(.fullscreen) .part.titlebar > .titlebar-container {
-          max-width: calc(100% - max(150px, 100vw - env(titlebar-area-width, 100vw) + 12px)) !important;
-          margin-right: auto;
+        .monaco-workbench .part.titlebar > .titlebar-container {
+          box-sizing: border-box !important;
+          max-width: calc(100% - max(156px, 100vw - env(titlebar-area-width, 100vw) + 16px)) !important;
+          margin-right: auto !important;
+          overflow: hidden;
+        }
+        .monaco-workbench .part.titlebar .titlebar-right {
+          flex-shrink: 0 !important;
         }
         .monaco-workbench .part.titlebar .titlebar-right > .window-controls-container {
           display: none !important;

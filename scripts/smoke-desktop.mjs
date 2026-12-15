@@ -34,10 +34,12 @@ app.on('browser-window-created', (_, win) => {
         if (!frame.url.includes('?workbench')) continue;
         const ok = await frame.executeJavaScript('!!window.mbDesktop && document.querySelector("#root")?.innerText.length > 10').catch(() => false);
         if (ok && !project) {
-          const clean = await frame.executeJavaScript(`!!document.querySelector('.wb.embedded > .wb-main > .auxbar') &&
+          const clean = await frame.executeJavaScript(`!!document.querySelector('.wb.embedded > .wb-main') &&
+            !document.querySelector('.auxbar, .tabsbar') &&
             !document.querySelector('.wb > .titlebar, .wb > .statusbar, .wb-main > .activitybar, .wb-main > .sidebar') &&
             document.querySelector('.wb-main').clientHeight >= innerHeight - 1`);
           if (!clean) continue;
+          if (await contents.executeJavaScript("document.querySelector('.part.auxiliarybar')?.getBoundingClientRect().width > 0")) continue;
           if (!pickerOpened) {
             const visible = await contents.executeJavaScript(`document.querySelector('.sidebar')?.innerText.includes('Designer')`);
             if (!visible) continue;
@@ -56,7 +58,7 @@ app.on('browser-window-created', (_, win) => {
                   const area = navigator.windowControlsOverlay.getTitlebarAreaRect();
                   const bar = document.querySelector('.part.titlebar');
                   const row = bar.querySelector('.titlebar-container').getBoundingClientRect();
-                  const icons = [...bar.querySelectorAll('.titlebar-right .action-item')].map(el => el.getBoundingClientRect()).filter(r => r.width);
+                  const icons = [...bar.querySelectorAll('.action-item, .menubar-menu-button')].map(el => el.getBoundingClientRect()).filter(r => r.width);
                   return { width: innerWidth, reserved: innerWidth - row.right, height: area.height,
                     gap: area.right - Math.max(...icons.map(r => r.right)), barHeight: bar.offsetHeight };
                   })()`);
@@ -89,6 +91,7 @@ app.on('browser-window-created', (_, win) => {
             const section = await frame.executeJavaScript(`document.querySelector('.settings-nav [aria-current=true]')?.textContent`);
             console.log('Opened settings section', section);
             if (!section?.includes('Models')) continue;
+            if (await frame.executeJavaScript("!!document.querySelector('.tabsbar')")) throw new Error('Duplicate editor tabs');
             await contents.executeJavaScript(`[...document.querySelectorAll('.statusbar-item a')].find(a => a.innerText.includes('Mindbase'))?.click()`);
             pickerOpened = true;
             continue;

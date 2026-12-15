@@ -36,6 +36,7 @@ exports.activate = context => {
       if (!groups.has(category)) groups.set(category, []);
       groups.get(category).push({ label, icon, target: { mindbaseAction, id } });
     }
+    for (const t of msg.editors || []) add('Open Mindbase Views', t.title, 'editor', t.id, 'window');
     for (const c of msg.commands) add(c.category || 'General', c.title, 'command', c.id, 'run');
     for (const v of msg.views) add('Extension Views', v.title, 'view', v.key, 'layout-sidebar-left');
     for (const p of msg.panels) add('Extension Panels', p.title, 'panel', p.key, 'layout-panel');
@@ -130,6 +131,7 @@ exports.activate = context => {
   button.text = '$(layers) Mindbase';
   button.show();
   context.subscriptions.push(button);
+  void commands.executeCommand('workbench.action.closeAuxiliaryBar');
   show('open');
   commands.executeCommand('mindbase.tools.focus', { preserveFocus: true });
 };

@@ -80,10 +80,11 @@ export default function Workbench() {
   useEffect(() => {
     if (!state.loaded || !window.mbDesktop) return;
     window.mbDesktop.native({ type: 'tools',
+      editors: wb.tabs.map(({ id, title, dirty }) => ({ id, title: (dirty ? '● ' : '') + title })),
       commands: wb.allCommands.map(({ id, title, category }) => ({ id, title, category })),
       views: wb.contrib.activity.map(({ key, title }) => ({ key, title })),
       panels: wb.contrib.panels.map(({ key, title }) => ({ key, title })) });
-  }, [state.loaded, wb.allCommands, wb.contrib]);
+  }, [state.loaded, wb.allCommands, wb.contrib, wb.tabs]);
   useEffect(() => {
     if (!state.loaded || !window.mbDesktop) return;
     const id = projectId || 'quick';
@@ -100,7 +101,8 @@ export default function Workbench() {
       if (e.source !== parent) return;
       const action = e.data?.mindbaseAction;
       const w = live.current.wb;
-      if (action === 'command' && w.allCommands.some(c => c.id === e.data.id)) w.runCommand(e.data.id);
+      if (action === 'editor' && w.tabs.some(t => t.id === e.data.id)) w.setActive(e.data.id);
+      else if (action === 'command' && w.allCommands.some(c => c.id === e.data.id)) w.runCommand(e.data.id);
       else if (action === 'view' && w.contrib.activity.some(v => v.key === e.data.id)) w.revealView(e.data.id);
       else if (action === 'panel' && w.contrib.panels.some(p => p.key === e.data.id)) w.setLayout({ panel: true, panelTab: e.data.id });
       else if (action === 'switchProject') w.openProject(e.data.id);
@@ -387,7 +389,7 @@ export default function Workbench() {
             </>
           )}
         </div>
-        {layout.aux && (
+        {layout.aux && (!embedded || wb.chatProject) && (
           <>
             <Sash onDrag={(d) => setLayout((l) => ({ auxWidth: Math.max(300, Math.min(900, l.auxWidth - d)) }))} />
             <aside className="auxbar" style={{ width: layout.auxWidth }}>
