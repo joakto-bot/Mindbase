@@ -1,5 +1,5 @@
-// Settings → AI Plugins & Skills: every Claude Code plugin, skill and Mindbase extension in one place.
-// Plugins are installed once for Claude Code; Mindbase turns them on per chat workspace (each project,
+// Settings → AI Plugins & Skills: every AI plugin, skill and Mindbase extension in one place.
+// Plugins are installed once for AI; Mindbase turns them on per chat workspace (each project,
 // Quick Chat) and keeps a default set for new projects.
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
@@ -65,7 +65,7 @@ function MemorySettings() {
           <div className="ai-name">
             <div className="nm">Save memory automatically after each turn</div>
             <div className="ds">
-              When a turn ends and Claude saved nothing itself, a fast model (Haiku) reads the exchange and keeps what matters later: decisions with reasons, solved problems, project knowledge, and facts about you for USER.md. It checks related notes first and replaces outdated ones instead of duplicating. Auto notes are marked <code>source: auto</code>.
+              When a turn ends and AI saved nothing itself, a fast model (Haiku) reads the exchange and keeps what matters later: decisions with reasons, solved problems, project knowledge, and facts about you for USER.md. It checks related notes first and replaces outdated ones instead of duplicating. Auto notes are marked <code>source: auto</code>.
             </div>
           </div>
           <Switch checked={state.settings['memory.autoCapture'] !== false} onChange={(on) => saveSettings({ 'memory.autoCapture': on })} label="Auto-capture memory" />
@@ -83,7 +83,7 @@ function MemorySettings() {
           <div className="ai-name">
             <div className="nm">Checkpoint project files before each turn</div>
             <div className="ds">
-              A snapshot in a hidden Git repository (<code>.mindbase/checkpoints.git</code>, separate from your own Git). Use <b>Restore files to here</b> in the chat to roll back Claude's changes; a restore can be undone.
+              A snapshot in a hidden Git repository (<code>.mindbase/checkpoints.git</code>, separate from your own Git). Use <b>Restore files to here</b> in the chat to roll back AI's changes; a restore can be undone.
             </div>
           </div>
           <Switch checked={state.settings['checkpoints.enabled'] !== false} onChange={(on) => saveSettings({ 'checkpoints.enabled': on })} label="Checkpoints" />
@@ -104,7 +104,7 @@ function MemorySettings() {
         <div className="row">
           <div className="grow">
             <div className="nm" style={{ fontWeight: 600, color: 'var(--wb-fg-strong)' }}>Your profile (USER.md)</div>
-            <div className="ds muted small-text">What Claude knows about you in every project and Quick Chat. Claude adds facts it learns; edit or delete anything.</div>
+            <div className="ds muted small-text">What AI knows about you in every project and Quick Chat. AI adds facts it learns; edit or delete anything.</div>
           </div>
           <button className="btn primary small" disabled={!dirty} onClick={save}>
             Save
@@ -176,7 +176,7 @@ export default function AIPlugins() {
   };
   const uninstall = async (p) => {
     const used = usedBy.plugin[p.id] || [];
-    const ok = window.confirm(`Uninstall the plugin ${p.name} from Claude Code?${used.length ? `\n\nIt is turned on in: ${used.join(', ')}.` : ''}\n\nThis also removes it from Claude Code in the terminal.`);
+    const ok = window.confirm(`Uninstall the plugin ${p.name} from the AI CLI?${used.length ? `\n\nIt is turned on in: ${used.join(', ')}.` : ''}\n\nThis also removes it from the AI CLI in the terminal.`);
     if (ok) run(`uninstall ${p.id}`, () => api.post('/api/plugins/uninstall', { id: p.id }), `${p.name} uninstalled.`);
   };
   const addMarketplace = async () => {
@@ -204,7 +204,7 @@ export default function AIPlugins() {
     <div className="ai-page">
       <h2>AI Plugins & Skills</h2>
       <p className="muted" style={{ maxWidth: 820 }}>
-        Everything Claude can load, in one place. Plugins and skills are installed once; each chat workspace turns on only what it needs, so sessions stay lean. Hover a plugin or skill to see what it does.
+        Everything AI can load, in one place. Plugins and skills are installed once; each chat workspace turns on only what it needs, so sessions stay lean. Hover a plugin or skill to see what it does.
       </p>
 
       <div className="ai-where">
@@ -234,7 +234,7 @@ export default function AIPlugins() {
               Models & Providers
             </button>
           </b>
-          <span>which AI answers: Claude, ChatGPT, Gemini, Copilot, Qwen, OpenRouter, Ollama, API key</span>
+          <span>choose which AI model answers</span>
         </div>
       </div>
 
@@ -252,7 +252,7 @@ export default function AIPlugins() {
         </button>
       </div>
 
-      <h3 className="section-title">Claude Code plugins</h3>
+      <h3 className="section-title">AI plugins</h3>
       <p className="muted small-text ai-legend">
         <b>Quick</b>: on in Quick Chat · <b>New</b>: on by default when you create a project · <b>Used in</b>: projects that turned it on
       </p>
@@ -284,7 +284,7 @@ export default function AIPlugins() {
                 <Switch checked={!!quickCfg.plugins?.[p.id]} onChange={(on) => saveQuick({ plugins: { ...quickCfg.plugins, [p.id]: on } })} label={`${p.name} in Quick Chat`} />
                 <Switch checked={!!newSet.plugins[p.id]} onChange={(on) => saveNew({ ...newSet, plugins: { ...newSet.plugins, [p.id]: on } })} label={`${p.name} in new projects`} />
                 <UsedIn names={usedBy.plugin[p.id] || []} />
-                <button className="icon-btn" disabled={!!busy} onClick={() => uninstall(p)} title={`Uninstall ${p.name} from Claude Code`} aria-label={`Uninstall ${p.name}`}>
+                <button className="icon-btn" disabled={!!busy} onClick={() => uninstall(p)} title={`Uninstall ${p.name} from the AI CLI`} aria-label={`Uninstall ${p.name}`}>
                   <I name="trash" />
                 </button>
               </div>
@@ -347,7 +347,7 @@ export default function AIPlugins() {
                     <div className="ds">{s.description}</div>
                   </div>
                 </Hint>
-                <span className="muted small-text ai-span">Always on, in every Claude session</span>
+                <span className="muted small-text ai-span">Always on, in every AI session</span>
                 <button className="icon-btn" disabled={!!busy} onClick={() => moveSkill(s)} title="Move to the library, so it loads only where you turn it on" aria-label={`Move ${s.name} to the library`}>
                   <I name="archive" />
                 </button>
@@ -364,7 +364,7 @@ export default function AIPlugins() {
       <div className="panel ai-table">
         <div className="ai-row two">
           <div className="ai-name">
-            <div className="nm">Let Claude choose skills and plugins for each task</div>
+            <div className="nm">Let AI choose skills and plugins for each task</div>
             <div className="ds">
               Before the first message of a chat, a fast model (Haiku) reads the task and picks up to 8 library skills and 4 installed plugins from everything above. The chat then loads only those. This is the default for new chats; the <b>Auto</b> button under the message box turns it on or off per chat, and right-click on it picks again.
             </div>
@@ -380,7 +380,7 @@ export default function AIPlugins() {
         <div className="ai-row two">
           <div className="ai-name">
             <div className="nm">Personal memory</div>
-            <div className="ds">Claude keeps notes across quick chats (decisions, preferences, facts) with the Mindbase memory engine. Off keeps quick chats lighter.</div>
+            <div className="ds">AI keeps notes across quick chats (decisions, preferences, facts) with the Mindbase memory engine. Off keeps quick chats lighter.</div>
           </div>
           <Switch checked={quickCfg.mcp?.memory === true} onChange={(on) => saveQuick({ mcp: { ...quickCfg.mcp, memory: on } })} label="Personal memory in Quick Chat" />
         </div>

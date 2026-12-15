@@ -151,11 +151,11 @@ export default function GitPanel({ project, compact }) {
                     onClick={() =>
                       wb
                         .sendToChat('The GitHub sync stopped on a conflict. Run git pull --rebase, resolve the conflicts keeping the intent of both versions, run the tests/build and push. Explain what you chose and why.', { newChat: true })
-                        .then(() => toast('Claude is resolving the conflict in a new chat.'))
+                        .then(() => toast('AI is resolving the conflict in a new chat.'))
                         .catch((e) => toast(e.message, 'error'))
                     }
                   >
-                    Ask Claude to Resolve
+                    Ask AI to Resolve
                   </button>
                   <button className="btn ghost small" onClick={() => run(() => api.post(`/api/projects/${project.id}/git/clear`, {}))}>
                     Resolved, Resume
@@ -174,7 +174,7 @@ export default function GitPanel({ project, compact }) {
           <div className="ext-row">
             <div>
               <b>Push my changes to GitHub</b>
-              <div className="muted small-text">After each Claude turn and on the interval: commit everything and push. Never rewrites history (no force push). Waits while Claude works.</div>
+              <div className="muted small-text">After each AI turn and on the interval: commit everything and push. Never rewrites history (no force push). Waits while AI works.</div>
             </div>
             <Switch checked={!!cfg.autoPush && !!cfg.enabled} onChange={(v) => setCfg({ enabled: true, autoPush: v })} label="Push changes" />
           </div>

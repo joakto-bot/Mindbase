@@ -26,6 +26,6 @@ const doc = JSON.parse(readFileSync(resolve(designPath), 'utf8'));
 const out = (outArg || D.exportPathOf(doc, designPath)).replace(/\\/g, '/').replace(/^\.\//, '');
 mkdirSync(dirname(resolve(out)), { recursive: true });
 writeFileSync(resolve(out), D.exportHtml(doc, out, designPath));
-const findings = window.DesignerReview.check(doc);
+const findings = window.DesignerReview.checkSite(doc);
 const n = (s) => findings.filter((f) => f.severity === s).length;
 console.log(`Exported ${designPath} to ${out}. Design check: ${n('fix')} to fix, ${n('check')} to check, ${n('idea')} ideas.`);

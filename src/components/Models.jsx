@@ -1,5 +1,5 @@
 import { XTerm } from '../workbench/BottomPanel.jsx';
-// Model providers: subscription accounts (Claude, ChatGPT/Codex, Gemini, GitHub Copilot, Qwen) and API providers
+// Model providers: subscription accounts (AI, ChatGPT/Codex, Gemini, GitHub Copilot, Qwen) and API providers
 // (OpenRouter with login or key, Ollama, an Anthropic API key, a custom endpoint).
 // ModelPicker is the provider + model pair used in the chat, new-project form and project settings.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -64,8 +64,8 @@ export function useModels(providerId) {
   return { ...state, rescan };
 }
 
-// Model roles of an API provider. The keys are the slots Claude Code maps through ANTHROPIC_DEFAULT_*_MODEL; the
-// user sees only the role, because the provider's models are not Claude models.
+// Model roles of an API provider. The keys are the slots AI maps through ANTHROPIC_DEFAULT_*_MODEL; the
+// user sees only the role, because the provider's models are not AI models.
 const ALIASES = [
   ['sonnet', 'Main model'],
   ['opus', 'Strong model'],
@@ -74,7 +74,7 @@ const ALIASES = [
 
 export function ModelPicker({ provider, model, onChange, freeOnly: freeOnlyInit = false }) {
   const { data } = useProviders();
-  // a removed provider (e.g. Claude signed out of Mindbase) falls back to the first one, as on the server
+  // a removed provider (e.g. AI signed out of Mindbase) falls back to the first one, as on the server
   const prov = data?.providers.find((p) => p.id === (provider || 'subscription')) || data?.providers[0];
   const pid = prov?.id || provider || 'subscription';
   const { list, error } = useModels(pid);
@@ -97,7 +97,7 @@ export function ModelPicker({ provider, model, onChange, freeOnly: freeOnlyInit 
         }}
       >
         {data && !data.providers.length && <option value="">No AI connected</option>}
-        {(data?.providers || [{ id: 'subscription', name: 'Claude' }]).map((p) => (
+        {(data?.providers || [{ id: 'subscription', name: 'AI' }]).map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
           </option>
@@ -272,7 +272,7 @@ export default function ModelsPage() {
         Models and Providers
       </h1>
       <p className="muted" style={{ maxWidth: '75ch' }}>
-        Connect the AI you already pay for. Sign in to a subscription app (Claude, ChatGPT, Gemini, GitHub Copilot, Qwen) or add an API provider. Every chat can use any of them: pick the provider and model under the message box. Plugins, skills and permission prompts are Claude Code features, so they work with Claude and the API providers; the other apps run with their own tools.
+        Connect a subscription account or an API provider. Choose a provider and model below the message box. Available tools depend on the provider.
       </p>
 
       <OrchestratorSection providers={data.providers} />
@@ -321,7 +321,7 @@ export default function ModelsPage() {
         API providers and local models
       </h2>
       <p className="muted small-text" style={{ margin: 0, maxWidth: '75ch' }}>
-        They run through Claude Code with another model behind it, so modes, plugins, skills and memory keep working. Non-Claude models can be weaker at using tools.
+        API models support modes, plugins, skills and memory. Tool support varies by model.
       </p>
       <div className="provider-quick">
         {!hasOR && (
@@ -420,7 +420,7 @@ function AccountCard({ kind, label, help, status, loading, provider, waiting, te
           {st.signedIn === true && (st.who || st.plan) ? ` · ${[st.who, st.plan].filter(Boolean).join(' · ')}` : ''}
         </span>
       )}
-      {!loading && !st.installed && <span className="small-text muted">Needs {st.app || 'the app'} ({st.npm}), installed with npm. Requires Node.js.</span>}
+      {!loading && !st.installed && <span className="small-text muted">Needs {st.app || 'the app'}{kind !== 'subscription' && st.npm && ' (' + st.npm + ')'}, installed with npm. Requires Node.js.</span>}
       {waiting && (
         <div className="small-text">
           <I name="loading" className="codicon-modifier-spin" /> <JobStatus job={waiting} />
@@ -481,7 +481,7 @@ function AccountCard({ kind, label, help, status, loading, provider, waiting, te
   );
 }
 
-// A second (third…) login of Claude Code or Codex, kept in its own folder under ~/.mindbase/accounts.
+// A second (third…) login of AI or Codex, kept in its own folder under ~/.mindbase/accounts.
 function ExtraAccountCard({ provider, label, testing, result, onTest, onRemove, onChanged }) {
   const { toast } = useStore();
   const [st, setSt] = useState(null);
@@ -538,7 +538,7 @@ function ExtraAccountCard({ provider, label, testing, result, onTest, onRemove, 
         <span className="chip outline">{label}</span>
       </div>
       <div className="row" style={{ gap: 6 }}>
-        <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} aria-label="Account name" placeholder="Name, e.g. Claude (work)" />
+        <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} aria-label="Account name" placeholder="Name, e.g. AI (work)" />
         <button className="btn ghost small" disabled={!name.trim() || name === provider.name} onClick={() => post('name', { name })}>
           Rename
         </button>
@@ -599,7 +599,7 @@ function OrchestratorSection({ providers }) {
         Orchestrator and Multi lead
       </h2>
       <p className="muted small-text" style={{ margin: '4px 0 10px', maxWidth: '75ch' }}>
-        Auto in the chat's model menu asks this model which of the project's models fits each message. Multi runs this model as the lead agent: it works on the task like a normal chat and starts sub-agents on the project's models for parts that can run in parallel. The lead can use ChatGPT through Codex or a model available in Claude Code.
+        Auto in the chat's model menu asks this model which of the project's models fits each message. Multi runs this model as the lead agent: it works on the task like a normal chat and starts sub-agents on the project's models for parts that can run in parallel. The lead can use ChatGPT through Codex or a model available in AI.
       </p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <select className="select" aria-label="Orchestrator" value={saved && !gone ? 'pick' : 'strongest'} onChange={(e) => save(e.target.value === 'strongest' ? null : { provider: providers[0]?.id || 'subscription', model: providers[0]?.kind === 'subscription' ? 'opus' : '' })}>

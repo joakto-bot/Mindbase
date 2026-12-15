@@ -70,12 +70,12 @@ const TOOLS = () => [
   },
   {
     name: 'session_search',
-    description: 'Search everything said in past chats of this project (or Quick Chat): user messages and Claude replies, with dates. Use it when the user refers to an earlier conversation ("like we discussed", "the fix from last week") or when the memory has no note about something.',
+    description: 'Search everything said in past chats of this project (or Quick Chat): user messages and AI replies, with dates. Use it when the user refers to an earlier conversation ("like we discussed", "the fix from last week") or when the memory has no note about something.',
     inputSchema: { type: 'object', properties: { query: s('Keywords.'), limit: { type: 'number' } }, required: ['query'] },
     run: (a) => {
       const res = getStore().searchSessions(a.query, { limit: Math.min(a.limit || 6, 15) });
       if (!res.length) return 'Nothing in past chats matches.';
-      return res.map((r) => `### ${r.title} (${r.date})\n${r.hits.map((h) => `- ${h.role === 'user' ? 'User' : 'Claude'}: ${h.snippet}`).join('\n')}`).join('\n\n');
+      return res.map((r) => `### ${r.title} (${r.date})\n${r.hits.map((h) => `- ${h.role === 'user' ? 'User' : 'AI'}: ${h.snippet}`).join('\n')}`).join('\n\n');
     },
   },
   {

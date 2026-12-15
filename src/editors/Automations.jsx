@@ -81,7 +81,7 @@ export default function Automations() {
     <div className="ai-page auto-page">
       <h2>Automations</h2>
       <p className="muted" style={{ maxWidth: 820 }}>
-        Let Claude work when you are not at the keyboard: prompts on a schedule, a heartbeat that checks a list you write, and a bot so you can talk to Mindbase from your phone. Each run is a normal chat you can open and continue.
+        Let AI work when you are not at the keyboard: prompts on a schedule, a heartbeat that checks a list you write, and a bot so you can talk to Mindbase from your phone. Each run is a normal chat you can open and continue.
       </p>
 
       <h3 className="section-title">Background</h3>
@@ -197,7 +197,7 @@ function ScheduleForm({ job, projects, onSave, onCancel }) {
         </label>
       </div>
       <label className="field">
-        <span>What Claude should do</span>
+        <span>What AI should do</span>
         <textarea className="textarea" rows={4} value={j.prompt} onChange={(e) => set({ prompt: e.target.value })} placeholder="Check the issues on GitHub and summarize the new ones…" />
       </label>
       <div className="auto-grid">
@@ -251,7 +251,7 @@ function ScheduleForm({ job, projects, onSave, onCancel }) {
               </option>
             ))}
           </select>
-          <small>If Claude needs a permission you did not give, the run waits and you get a notification.</small>
+          <small>If AI needs a permission you did not give, the run waits and you get a notification.</small>
         </label>
         <label className="field row" style={{ alignItems: 'center', gap: 8 }}>
           <Switch checked={j.notify} onChange={(on) => set({ notify: on })} label="Notify" />
@@ -305,7 +305,7 @@ function Heartbeat({ projects, heartbeats, onChanged }) {
         Heartbeat
       </h3>
       <p className="muted small-text" style={{ maxWidth: 820 }}>
-        Every N minutes during your active hours Claude reads <code>HEARTBEAT.md</code> in the project and acts only on what is due. When nothing needs attention it answers HEARTBEAT_OK and stays quiet; otherwise you get a notification.
+        Every N minutes during your active hours AI reads <code>HEARTBEAT.md</code> in the project and acts only on what is due. When nothing needs attention it answers HEARTBEAT_OK and stays quiet; otherwise you get a notification.
         {on.length ? ` On in: ${on.map((h) => h.name).join(', ')}.` : ''}
       </p>
       <div className="panel auto-form">
@@ -458,7 +458,7 @@ function Gateway() {
                   {x.name || x.userId} wants to use your {x.platform === 'telegram' ? 'Telegram' : 'Discord'} bot
                 </div>
                 <div className="ds">
-                  ID {x.userId} · {timeAgo(x.at)}. Allow only people you know: they can run Claude on this computer.
+                  ID {x.userId} · {timeAgo(x.at)}. Allow only people you know: they can run AI on this computer.
                 </div>
               </div>
               <button className="btn small ghost" onClick={() => api.post('/api/gateway/dismiss', x).then(setG)}>
@@ -499,7 +499,7 @@ function Gateway() {
         <div className="ai-row two">
           <div className="ai-name">
             <div className="nm">Permissions for chats from the phone</div>
-            <div className="ds">When Claude needs a permission you did not give here, the bot asks and you answer with /allow or /deny.</div>
+            <div className="ds">When AI needs a permission you did not give here, the bot asks and you answer with /allow or /deny.</div>
           </div>
           <select className="select" style={{ width: 'auto' }} value={g.permissionMode} onChange={(e) => put({ permissionMode: e.target.value })}>
             {PERM_OPTS.filter((x) => x[0] !== 'plan').map(([v, l]) => (

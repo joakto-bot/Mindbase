@@ -1,5 +1,5 @@
-// AI chats: the open project's conversations and Multi lane groups, and Quick Chats (no project), with status and actions.
-import { useMemo, useState } from 'react';
+// AI chats: the open project's conversations and nested agents, and Quick Chats (no project), with status and actions.
+import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { useWB } from '../workbench/wb.jsx';
@@ -19,19 +19,19 @@ export default function ChatsView() {
   const match = (s) => !filter || s.title.toLowerCase().includes(filter.toLowerCase());
   const list = wb.projectId ? state.sessions[wb.projectId] || [] : [];
   const quickList = state.sessions.quick || [];
-  const shown = list.filter(match);
   const quickShown = quickList.filter(match);
-  const groups = useMemo(() => {
-    const solo = [];
-    const swarms = new Map();
-    for (const s of shown) {
-      if (s.group) {
-        if (!swarms.has(s.group)) swarms.set(s.group, []);
-        swarms.get(s.group).push(s);
-      } else solo.push(s);
-    }
-    return { solo, swarms: [...swarms.values()].map((g) => g.sort((a, b) => (a.lane || 0) - (b.lane || 0))) };
-  }, [shown]);
+  const chats = new Map(list.map(s => [s.key, { s, agents: [] }]));
+  const roots = [];
+  for (const node of chats.values()) {
+    const parent = chats.get(node.s.parent);
+    if (parent) parent.agents.push(node);
+    else roots.push(node);
+  }
+  function visible(node) {
+    node.agents = node.agents.filter(visible).sort((a, b) => a.s.lane - b.s.lane);
+    return match(node.s) || node.agents.length > 0;
+  }
+  const shown = roots.filter(visible);
 
   const pidOf = (s) => s.projectId || wb.projectId;
   const isOpen = (s) => (pidOf(s) === 'quick' ? wb.chatScope === 'quick' : wb.chatScope !== 'quick') && wb.chatKey === s.key;
@@ -59,6 +59,20 @@ export default function ChatsView() {
       </span>
     </div>
   );
+  const renderChat = ({ s, agents }) => (
+    <div key={s.key}>
+      <Row s={s} />
+      {agents.length > 0 && (
+        <details className="chat-agents" key={filter} open={!!filter}>
+          <summary>
+            Agents ({agents.length})
+            {agents.some(a => a.s.status === 'permission') && ' ? waiting for you'}
+          </summary>
+          {agents.map(renderChat)}
+        </details>
+      )}
+    </div>
+  );
   return (
     <>
       <div className="pane-title">
@@ -75,17 +89,8 @@ export default function ChatsView() {
       <div className="pane-body">
         {wb.projectId && (
           <>
-            {groups.swarms.map((g) => (
-              <Section key={g[0].group} id={`swarm:${g[0].group}`} title={`${g[0].title?.startsWith('Swarm') ? 'Swarm' : 'Multi'} · ${g.length} agents`}>
-                {g.map((s) => (
-                  <Row key={s.key} s={s} />
-                ))}
-              </Section>
-            ))}
             <Section id="chats" title={wb.project ? wb.project.name : 'Project'} grow>
-              {groups.solo.map((s) => (
-                <Row key={s.key} s={s} />
-              ))}
+              {shown.map(renderChat)}
               {list.length === 0 && (
                 <div className="view-empty">
                   <span>No project chats yet. The AI knows PROJECT.md and the project memory, and runs with the plugins and skills you chose for this project.</span>

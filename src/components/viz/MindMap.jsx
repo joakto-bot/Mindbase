@@ -1,8 +1,8 @@
 // Mind map of the project memory, in the style of MindNode: the project in the centre, coloured branches that
 // taper from the root, notes as underlined labels. The map IS the memory: every node is a note in memory/ (or a goal
-// or task in PROJECT.md), so what you add, rename, move or archive here is what Claude reads through memory_* tools,
-// and what Claude writes appears here on the next refresh.
-//   Branches: Goals (PROJECT.md), one per memory space (a "hub" note can name it), Research, Claude memory.
+// or task in PROJECT.md), so what you add, rename, move or archive here is what AI reads through memory_* tools,
+// and what AI writes appears here on the next refresh.
+//   Branches: Goals (PROJECT.md), one per memory space (a "hub" note can name it), Research, AI memory.
 //   Nesting: a note with the relation part_of [[Other note]] hangs under that note (or under a goal).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
@@ -338,7 +338,7 @@ export default function MindMap({ data, plan, project, onSelect, selectedId, onC
       } else if (parent.kind === 'goal') {
         await api.post(`${base}/plan/item`, { kind: 'subtask', text: title, goalLine: parent.line });
       } else if (parent.role === 'research' || parent.role === 'claude' || parent.kind === 'task' || (parent.kind === 'note' && !editableNote(parent))) {
-        return toast('This branch is written by Claude. Add notes to a space branch, a goal or one of your notes.', 'error');
+        return toast('This branch is written by AI. Add notes to a space branch, a goal or one of your notes.', 'error');
       } else {
         const space = parent.kind === 'branch' ? parent.space : parent.mem?.space || 'general';
         const target = parent.kind === 'branch' ? parent.hub?.title || 'PROJECT' : noteRef(parent);
@@ -383,7 +383,7 @@ export default function MindMap({ data, plan, project, onSelect, selectedId, onC
   const togglePin = async (n) => {
     try {
       await api.post(`${base}/memory/note`, { ref: noteRef(n), patch: { pinned: !n.mem?.pinned } });
-      done(n.mem?.pinned ? 'Unpinned.' : 'Pinned: Claude gets this note in every brief.');
+      done(n.mem?.pinned ? 'Unpinned.' : 'Pinned: AI gets this note in every brief.');
     } catch (e) {
       fail(e);
     }
@@ -538,8 +538,8 @@ export default function MindMap({ data, plan, project, onSelect, selectedId, onC
       ...(n.kind !== 'root' ? [{ label: 'Add Sibling', kb: 'Enter', run: () => addSibling(n) }] : []),
       { label: 'Rename', kb: 'F2', disabled: !(note || n.role === 'space'), run: () => setEditing(n.id) },
       '-',
-      { label: 'Expand with Claude', run: () => askClaude(n, 'expand') },
-      { label: 'Summarise with Claude', run: () => askClaude(n, 'summary') },
+      { label: 'Expand with AI', run: () => askClaude(n, 'expand') },
+      { label: 'Summarise with AI', run: () => askClaude(n, 'summary') },
       '-',
       ...(note ? [{ label: n.mem?.pinned ? 'Unpin' : 'Pin (always in the brief)', run: () => togglePin(n) }] : []),
       ...(n.mem?.path ? [{ label: 'Open Note File', run: () => openNoteFile(n) }] : []),
@@ -711,13 +711,13 @@ export default function MindMap({ data, plan, project, onSelect, selectedId, onC
       {empty && !draft && (
         <div className="mm-hint">
           <b>Start your memory map</b>
-          <span>Select the project in the middle and press Tab to add a branch, or let Claude fill it in.</span>
+          <span>Select the project in the middle and press Tab to add a branch, or let AI fill it in.</span>
           <div className="row" style={{ justifyContent: 'center' }}>
             <button className="btn small primary" onClick={() => startAdd(byId.get('root'))}>
               <I name="add" /> Add a branch
             </button>
             <button className="btn small" onClick={() => askClaude(byId.get('root'), 'expand')}>
-              <I name="sparkle" /> Build it with Claude
+              <I name="sparkle" /> Build it with AI
             </button>
           </div>
         </div>

@@ -54,7 +54,7 @@
 <div class="sec" style="margin-top:6px">Designs in this project</div>
 <div id="list"><div class="tip">Loading…</div></div>
 <div class="sec" style="margin-top:10px">How it works</div>
-<div class="tip">A design is a <b>.design.json</b> file made of sections. A <b>layout</b> decides how the page is built (sidebar, bento, slides, windows, newspaper…), a <b>style</b> how it looks. Styles marked <b>AI look</b> are the looks AI tools default to; pick them only on purpose.<br><br><b>Make it ideal</b> takes a draft to a page that does not look AI-made: real content, a look of its own, a clean Design check, screenshots in a real browser (needs UI Quality), DESIGN.md for the rest of the project and the exported HTML. Each step can go to the AI, or do all steps at once.</div>
+<div class="tip">One <b>.design.json</b> file can hold a whole site. Use <b>All pages</b> to compare pages. Choose a shared site style and color palette. A <b>layout</b> decides how the page is built (sidebar, bento, slides, windows, newspaper…), a <b>style</b> how it looks. Styles marked <b>AI look</b> are the looks AI tools default to; pick them only on purpose.<br><br><b>Make it ideal</b> takes a draft to a page that does not look AI-made: real content, a look of its own, a clean Design check, screenshots in a real browser (needs UI Quality), DESIGN.md for the rest of the project and the exported HTML. Each step can go to the AI, or do all steps at once.</div>
 <script>
   const R = window.DesignerRender;
   const D = window.DesignerDirection;
@@ -88,7 +88,7 @@
   const uiQuality = () => (S.project?.extensions || []).includes('ui-quality');
   function ctxOf(f) {
     const doc = S.docs[f];
-    return { doc, designPath: f, findings: Q.check(doc), designMd: S.designMd, exported: S.all.has(D.exportPathOf(doc, f)), uiQuality: uiQuality() };
+    return { doc, designPath: f, findings: Q.checkSite(doc), designMd: S.designMd, exported: S.all.has(D.exportPathOf(doc, f)), uiQuality: uiQuality() };
   }
 
   async function refresh() {

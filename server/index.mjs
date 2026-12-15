@@ -179,6 +179,7 @@ route('PUT', '/api/projects/:id/config', async ({ id, body }) => {
 route('GET', '/api/projects/:id/files', ({ id, query }) => files.list(P(id), query.get('dir') || ''));
 route('GET', '/api/projects/:id/file', ({ id, query }) => files.read(P(id), query.get('path')));
 route('PUT', '/api/projects/:id/file', ({ id, body }) => files.write(P(id), body.path, body.text, { expectMtime: body.expectMtime }));
+route('POST', '/api/projects/:id/paste-text', ({ id, body }) => files.savePastedText(P(id), body));
 route('POST', '/api/projects/:id/paste-image', ({ id, body }) => files.savePastedImage(P(id), body));
 route('POST', '/api/projects/:id/fs', ({ id, body }) => files.op(P(id), body));
 route('GET', '/api/projects/:id/filelist', ({ id }) => files.allFiles(P(id)));
@@ -612,7 +613,7 @@ gateway.setNotifier(notifyAll);
 vscodium.setBroadcaster(broadcast);
 // an unattended automation that stops to ask for permission would wait forever without this
 sessions.onPermission(({ projectId, key, title, req }) => {
-  if (scheduler.isAutomationSession(key)) notifyAll({ title: `${title}: waiting for your permission`, body: `Claude wants to use ${req.display}. Open the chat to allow or deny.`, projectId, sessionKey: key });
+  if (scheduler.isAutomationSession(key)) notifyAll({ title: `${title}: waiting for your permission`, body: `AI wants to use ${req.display}. Open the chat to allow or deny.`, projectId, sessionKey: key });
 });
 sessions.setTurnEndHook((id) => gitsync.onTurnEnd(id));
 gitsync.setGitHooks({ broadcast, busy: (id) => sessions.listSessions(id).some((x) => x.status === 'running' || x.status === 'permission') });

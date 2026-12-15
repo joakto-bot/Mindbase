@@ -1,4 +1,4 @@
-// Claude chat in the Claude Code idiom. Lives in the secondary side bar (where="aux") or in an editor tab
+// AI chat in the AI idiom. Lives in the secondary side bar (where="aux") or in an editor tab
 // (where="editor"). The transcript shows plain assistant text, tool calls as status-dot lines with indented
 // results, diffs for edits, todo lists, subagent trees and permission/plan/question cards.
 import { composerDraft } from './drafts.mjs';
@@ -24,7 +24,7 @@ export const MODES = [
   { id: 'chat', label: 'Chat', icon: 'comment', text: 'A normal conversation: ask, edit code, run commands.' },
   { id: 'plan', label: 'Plan', icon: 'checklist', text: 'Plan without editing code. Ask to save tasks to the project.' },
   { id: 'autopilot', label: 'Autopilot', icon: 'sync', text: 'Plan, implement, test, review with a second model and repair up to three times.' },
-  { id: 'loop', label: 'Loop', icon: 'sync', text: 'Claude works on its own, iteration after iteration, until the done condition is met or the limit is reached.' },
+  { id: 'loop', label: 'Loop', icon: 'sync', text: 'AI works on its own, iteration after iteration, until the done condition is met or the limit is reached.' },
   { id: 'research', label: 'Deep Research', icon: 'globe', text: 'Parallel web research by subagents; a sourced report is saved to research/.' },
 ];
 // "swarm" stays for old chats; Multi (in the model menu) replaced it
@@ -163,7 +163,7 @@ function sessionDetails(s) {
   return [
     `Status: ${s.status}`,
     `Model: ${s.model || s.options?.model || 'default'}`,
-    `Context: ${fmtTokens(s.context)} tokens · ${s.usage?.turns || 0} turns · $${(s.usage?.costUsd || 0).toFixed(2)} at API prices`,
+    `Context: ${s.context == null ? '—' : fmtTokens(s.context) + ' tokens'} · ${s.usage?.turns || 0} turns · $${(s.usage?.costUsd || 0).toFixed(2)} at API prices`,
     plugins.length ? `Plugins: ${plugins.join(', ')}` : null,
     s.mcp?.length ? `MCP: ${s.mcp.map((m) => `${m.name.replace(/^plugin:[^:]+:/, '')} (${m.status})`).join(', ')}` : null,
     s.skills?.length ? `Skills: ${s.skills.length}` : null,
@@ -347,7 +347,7 @@ function renderItems(items, parent, ctx) {
     } else if (it.kind === 'assistant') {
       (it.blocks || []).forEach((b, i) => {
         const k = `${it.id}:${i}`;
-        if (b.type === 'text' && b.text.trim()) out.push(<Markdown key={k} text={b.text} className="a-text" />);
+        if (b.type === 'text' && b.text.trim()) out.push(<Markdown key={k} text={b.text} project={ctx.project} className="a-text" />);
         else if (b.type === 'thinking' && b.text && ctx.showThinking) {
           out.push(
             <details key={k} className="think">
@@ -403,7 +403,7 @@ function renderItems(items, parent, ctx) {
               </span>
             ))}
             {it.pick.plugins.map((x) => (
-              <span key={x} className="pick-chip plugin" title="Claude Code plugin">
+              <span key={x} className="pick-chip plugin" title="AI plugin">
                 <I name="plug" /> {x.split('@')[0]}
               </span>
             ))}
@@ -681,7 +681,7 @@ function Transcript({ project, session, onSession, items = [], draft, transient 
             <div>{draft.thinking.slice(-1500)}</div>
           </details>
         )}
-        {draft?.text && <Markdown text={draft.text} className="a-text" />}
+        {draft?.text && <Markdown text={draft.text} project={project} className="a-text" />}
         {transient && (
           <div className="cc-note warn">
             <I name="warning" />
@@ -893,9 +893,19 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
   const wb = useWB();
   const [mode, setMode] = useState('chat');
   const draft = composerDraft(project.id, chatKey, panel);
-  const { text, attach, busy, uploading } = useSyncExternalStore(draft.subscribe, draft.read);
+  const { text, attach, selection, busy, uploading } = useSyncExternalStore(draft.subscribe, draft.read);
   const setText = draft.text;
   const setAttach = draft.files;
+  const activeFile = project.id === wb.project?.id && wb.projectId === project.id
+    ? wb.tabs.find(t => t.id === wb.active && t.type === 'file')?.input.path : null;
+  const [excluded, setExcluded] = useState(null);
+  useEffect(() => setExcluded(null), [activeFile]);
+  const files = activeFile && !selection && activeFile !== excluded && !attach.includes(activeFile)
+    ? [activeFile, ...attach] : attach;
+  const removeFile = (file) => {
+    if (file === activeFile) setExcluded(file);
+    setAttach(a => a.filter(f => f !== file));
+  };
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -946,6 +956,7 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
     if (s.mode) setMode(s.mode);
     if (s.route) saveOpts({ ...opts, route: s.route });
     if (s.text) setText(text ? text + '\n' + s.text : s.text);
+    if (s.selection) draft.select(s.selection);
     if (s.attach) setAttach((a) => (a.includes(s.attach) ? a : [...a, s.attach]));
     setTimeout(() => ta.current?.focus(), 30);
   }, [wb.composerSeed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1003,9 +1014,10 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
   const submit = async () => {
     if (busy || !canSend) return;
     try {
-      const refs = attach.length ? `\n\nFiles I am referring to (read them as needed):\n${attach.map((f) => `- ${f}`).join('\n')}` : '';
+      const snippet = selection ? `\n\nSelected code from ${selection.path} (lines ${selection.from}-${selection.to}):\n\`\`\`\n${selection.text}\n\`\`\`` : '';
+      const refs = files.length ? `\n\nFiles I am referring to (read them as needed):\n${files.map((f) => `- ${f}`).join('\n')}` : '';
       const modeOptions = mode === 'autopilot' ? pilot : mode === 'loop' ? loop : mode === 'research' ? research : extMode ? extVals : {};
-      const m = await draft.send(() => api.post(`/api/projects/${project.id}/send`, { key: chatKey, text: text.trim() ? text + refs : refs.trim(), mode, modeOptions, options: opts }));
+      const m = await draft.send(() => api.post(`/api/projects/${project.id}/send`, { key: chatKey, text: text.trim() ? text + refs + snippet : (refs + snippet).trim(), mode, modeOptions, options: opts }));
       if (!m || !mounted.current) return;
       if (!session || session.key !== m.key) onSession(m.key);
       if (mode !== 'chat') setMode('chat');
@@ -1037,7 +1049,7 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
       return interrupt();
     }
     if (e.key === 'Tab' && e.shiftKey) {
-      // Shift+Tab cycles the permission mode, like Claude Code
+      // Shift+Tab cycles the permission mode, like AI
       e.preventDefault();
       const ids = PERMS.map((p) => p.id);
       const i = ids.indexOf(opts.permissionMode);
@@ -1058,7 +1070,8 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
   const effort = EFFORTS.find((x) => x.id === opts.effort);
   const baseModes = project.kind === 'quick' ? MODES.filter((m) => QUICK_MODES.has(m.id)) : MODES;
   const curMode = [...baseModes, ...extModes].find((m) => m.id === mode) || MODES[0];
-  const ctxPct = session?.context ? Math.min(100, Math.round((session.context / 200000) * 100)) : 0;
+  const ctxPct = session?.context != null && session.contextWindow >= session.context && session.contextWindow > 0
+    ? Math.round(session.context / session.contextWindow * 100) : null;
 
   const pickPerm = (e) =>
     openMenu(
@@ -1075,8 +1088,17 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
       EFFORTS.map((x) => ({ label: `Effort: ${x.label}`, checked: x.id === opts.effort, run: () => saveOpts({ ...opts, effort: x.id }) })),
     );
   // Ctrl+V with an image on the clipboard: save it in the project and attach it like a file
-  const onPasteImages = (e) => {
+  const onPaste = (e) => {
     const imgs = [...(e.clipboardData?.items || [])].filter((it) => it.kind === 'file' && it.type.startsWith('image/'));
+    const pasted = e.clipboardData?.getData('text/plain') || '';
+    if (pasted.length >= 2000 || pasted.split(/\r\n?|\n/, 30).length >= 30) {
+      e.preventDefault();
+      draft.upload(async () => {
+        const result = await api.post(`/api/projects/${project.id}/paste-text`, { text: pasted });
+        return result.path;
+      }).catch(err => toast(`Could not attach the text: ${err.message}`, 'error'));
+      return;
+    }
     if (!imgs.length) return;
     e.preventDefault();
     imgs.forEach((it) => {
@@ -1211,12 +1233,22 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
         </div>
       )}
       <div className="composer-box">
-        {attach.length > 0 && (
+        {(selection || files.length > 0) && (
           <div className="attach-list">
-            {attach.map((f) => (
+            {selection && (
+              <span className="attach" title={selection.path}>
+                <I name="code" />
+                <span className="attach-name">{baseName(selection.path)}:{selection.from}-{selection.to}</span>
+                <button aria-label="Remove selection" onClick={() => {
+                  setExcluded(activeFile);
+                  draft.select(undefined);
+                }}><I name="close" /></button>
+              </span>
+            )}
+            {files.map((f) => (
               <span key={f} className="attach" title={f}>
-                <I name="file" /> {baseName(f)}
-                <button aria-label={`Remove ${f}`} onClick={() => setAttach((a) => a.filter((x) => x !== f))}>
+                <I name="file" /> <span className="attach-name">{baseName(f)}</span>
+                <button aria-label={`Remove ${f}`} onClick={() => removeFile(f)}>
                   <I name="close" />
                 </button>
               </span>
@@ -1245,7 +1277,7 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
             updatePopup(e.target.value, e.target.selectionStart);
           }}
           onKeyDown={onKey}
-          onPaste={onPasteImages}
+          onPaste={onPaste}
           onBlur={() => { ++popupRequest.current; setTimeout(() => setPopup(null), 150); }}
           placeholder={mode === 'loop' ? 'Extra guidance for the loop (optional)' : mode === 'research' ? 'What should the AI research?' : opts.route === 'multi' && mode === 'chat' && !running ? 'Describe the task; the lead agent starts sub-agents for parallel parts (empty: the open PROJECT.md tasks)' : running ? 'Queue another message…' : project.kind === 'quick' ? 'Ask anything… (/ for commands)' : 'Ask the AI to edit, explain or build… (@ to add files, / for commands)'}
           aria-label="Message the AI"
@@ -1301,8 +1333,8 @@ function Composer({ chatKey, panel, project, session, slash, onSession, where })
       <div className="cc-foot">
         {session ? (
           <>
-            <span title="Context window used by this conversation">
-              <b>{fmtTokens(session.context)}</b> context{ctxPct ? ` (${ctxPct}%)` : ''}
+            <span title={ctxPct == null ? 'Context window usage unavailable' : `${session.context.toLocaleString()} / ${session.contextWindow.toLocaleString()} tokens`}>
+              <b>{session.context == null ? '—' : fmtTokens(session.context)}</b> context{ctxPct != null ? ` (${ctxPct}%)` : ''}
             </span>
             <span title="API-price equivalent. On a subscription this is only a usage gauge.">
               <b>${(session.usage?.costUsd || 0).toFixed(2)}</b>

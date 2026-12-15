@@ -1,3 +1,4 @@
+import { codexContext } from './codex-context.mjs';
 import { shouldPick, pickerWarning } from './chat-priority.mjs';
 // AI chat sessions, driven from the UI. With Claude (subscription or an API provider) there is one `claude -p`
 // stream-json process per conversation: the user's own Claude Code with full CLI quality. With another signed-in
@@ -18,7 +19,7 @@ import { isEngineKind, ACCOUNTS, accountEnv } from './accounts.mjs';
 import { runEngineTurn } from './engines.mjs';
 import { renderModePrompt, skillDirsFor, mcpServersFor } from './extensions.mjs';
 import { pickForTask } from './autopick.mjs';
-import { multiLead, askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, validateParts, lanePrompt, summaryPrompt } from './router.mjs';
+import { multiAllows, multiLead, askOrchestrator, orchestratorEntry, describeModels, routePrompt, validatePick, withPick, takeOnce, projectDefault, modelLabel, validateParts, lanePrompt, summaryPrompt } from './router.mjs';
 import { getSettings } from './settings.mjs';
 import { shouldCapture, captureTurn } from './autocapture.mjs';
 
@@ -87,6 +88,7 @@ function meta(s) {
     loop: s.loop ? { ...s.loop } : null,
     usage: s.usage,
     context: s.context,
+    contextWindow: s.contextWindow,
     pending: [...s.pending.values()],
     queue: (s.queue || []).map((q) => q.id), // ids of the user messages still waiting for their turn
     tools: s.init?.tools?.length || 0,
@@ -138,11 +140,16 @@ function addItem(s, item) {
   return full;
 }
 
+function savedContext(x) {
+  // Older Codex sessions stored cumulative input as the context size.
+  return x?.engine?.kind === 'codex' && x.contextWindow === undefined ? null : x?.context ?? null;
+}
+
 export function listSessions(projectId) {
   const p = getProject(projectId);
   const stored = readJson(indexFile(p), []);
   const live = [...sessions.values()].filter((s) => s.projectId === projectId).map(meta);
-  const merged = new Map(stored.map((x) => [x.key, { ...x, status: 'ended', pending: [] }]));
+  const merged = new Map(stored.map((x) => [x.key, { ...x, context: savedContext(x), status: 'ended', pending: [] }]));
   for (const l of live) merged.set(l.key, l);
   return [...merged.values()].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
@@ -200,7 +207,8 @@ function loadOrCreate(projectId, key) {
     lane: stored?.lane || null,
     options: stored?.options || { ...p.config.defaults },
     usage: stored?.usage || { costUsd: 0, costBase: 0, turns: 0, outputTokens: 0 },
-    context: stored?.context || 0,
+    context: savedContext(stored),
+    contextWindow: stored?.contextWindow ?? null,
     status: 'idle',
     proc: null,
     sig: null,
@@ -214,7 +222,7 @@ function loadOrCreate(projectId, key) {
     autoPick: stored?.autoPick || null,
     parent: stored?.parent || null,
     depth: stored?.depth || (stored?.parent ? 1 : 0),
-    engine: stored?.engine || null, // { kind, id, provider }: the conversation id of a non-Claude engine, for resuming
+    engine: stored?.engine || null, // { kind, id, provider }: the conversation id of an external engine, for resuming
     engineRun: null,
     home: stored?.home || null,
     waiting: stored?.waiting || null,
@@ -222,7 +230,7 @@ function loadOrCreate(projectId, key) {
     // which conversation store ("claude", or "engine:<provider id>") answered last and when: what another app
     // missed is sent to it as text when it takes over again
     holderAt: stored?.holderAt || {},
-    claudeDir: stored?.claudeDir || null, // login folder of the account whose CLI holds the Claude conversation
+    claudeDir: stored?.claudeDir || null, // login folder of the account whose CLI holds the AI conversation
     turnTried: new Set(),
     turnText: '',
     currentMsg: null,
@@ -342,7 +350,7 @@ async function spawnProcess(s) {
   });
   proc.stderr.on('data', (d) => (stderr = (stderr + d).slice(-4000)));
   proc.on('error', (e) => {
-    addItem(s, { kind: 'note', tone: 'error', text: `Could not start claude: ${e.message}` });
+    addItem(s, { kind: 'note', tone: 'error', text: `Could not start the AI assistant: ${e.message}` });
   });
   proc.on('exit', (code) => {
     if (s.proc !== proc) return;
@@ -360,10 +368,10 @@ async function spawnProcess(s) {
       }
     }
     if (code && code !== 0 && !s.killedOnPurpose) {
-      addItem(s, { kind: 'note', tone: 'error', text: `The Claude process exited with code ${code}.${stderr ? `\n${stderr.trim().slice(-1500)}` : ''}` });
+      addItem(s, { kind: 'note', tone: 'error', text: `The AI process exited with code ${code}.${stderr ? `\n${stderr.trim().slice(-1500)}` : ''}` });
       if (s.loop?.active) s.loop.active = false;
     } else if (wasRunning && !s.killedOnPurpose) {
-      addItem(s, { kind: 'note', tone: 'warn', text: 'The Claude process stopped.' });
+      addItem(s, { kind: 'note', tone: 'warn', text: 'The AI process stopped.' });
     }
     s.killedOnPurpose = false;
     emitMeta(s);
@@ -427,6 +435,7 @@ function handleEvent(s, ev) {
         const u = m.usage;
         if (u) {
           s.context = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+          s.contextWindow = contextTokens(s.options.provider || 'subscription', s.options.model);
         }
       }
       for (const b of blocks) {
@@ -674,12 +683,22 @@ const holderOf = (prov) => (isEngineKind(prov.kind) ? `engine:${prov.id}` : 'cla
 
 // Before a turn: stay on the chat's account while it has room, otherwise move to the next usable entry of the
 // fallback order, and back to the chat's own account once its limit has reset. Returns false when the turn waits.
+function multiModels(s) {
+  return s.parent || s.options.route === 'multi' ? getProject(s.projectId).config.models || [] : [];
+}
+
+function fallbackQueue(s, settings) {
+  const models = multiModels(s);
+  const queue = settings['failover.queue'];
+  return Array.isArray(queue) ? queue.filter(e => multiAllows(models, e)) : [];
+}
+
 function chooseAccount(s, text) {
   const set = getSettings();
   if (set['failover.enabled'] === false) return true;
   const cur = entryOf(s.options);
   const home = s.home || cur;
-  const queue = Array.isArray(set['failover.queue']) ? set['failover.queue'] : [];
+  const queue = fallbackQueue(s, set);
   const ids = providerIds();
   const exists = (id) => ids.has(id);
   // a removed provider: getProvider falls back to the first one, as before
@@ -743,7 +762,7 @@ function startWaiting(s, prompt, reason) {
   }
   const ids = providerIds();
   const home = s.home || entryOf(s.options);
-  const until = wakeTime({ home, queue: set['failover.queue'] || [], state: limitState, exists: (id) => ids.has(id), retries: s.waitRetries || 0 });
+  const until = wakeTime({ home, queue: fallbackQueue(s, set), state: limitState, exists: (id) => ids.has(id), retries: s.waitRetries || 0 });
   s.waitRetries = (s.waitRetries || 0) + 1;
   s.waiting = { until, reason, prompt, turnPrompt: s.turnPrompt || prompt, at: Date.now() };
   s.status = 'waiting';
@@ -827,6 +846,8 @@ async function sendRaw(s, text, { retry = false } = {}) {
   s.turnSkills = [];
   s.turnLimited = null;
   s.turnRejected = false;
+  const allowed = multiModels(s);
+  if (s.home && !multiAllows(allowed, s.home)) s.home = null;
   if (!chooseAccount(s, text)) return;
   s.status = 'running';
   s.turnText = '';
@@ -835,6 +856,9 @@ async function sendRaw(s, text, { retry = false } = {}) {
   let prov;
   try {
     prov = getProvider(s.options.provider);
+    if (allowed.length && (prov.id !== entryOf(s.options).provider || !multiAllows(allowed, entryOf(s.options)))) {
+      throw new Error('This Multi model is unavailable or disabled in the project. Select an enabled model.');
+    }
   } catch (e) {
     s.status = 'idle';
     addItem(s, { kind: 'note', tone: 'error', text: e.message });
@@ -971,9 +995,22 @@ async function startEngineTurn(s, text, prov) {
   s.init = { model: model === 'default' ? `${ACCOUNTS[kind].app} (default model)` : model, tools: [], skills: [], plugins: [], mcp_servers: [], slash_commands: [] };
   emitMeta(s);
   let msgId = randomUUID();
+  let lastRead = 0;
   const onEvent = (e) => {
+    if (kind === 'codex' && e.t !== 'session' && s.engine?.provider === prov.id && (e.t === 'done' || Date.now() - lastRead > 3000)) {
+      lastRead = Date.now();
+      const snapshot = codexContext(s.engine.id, prov.configDir);
+      if (snapshot) {
+        Object.assign(s, snapshot);
+        if (e.t !== 'done') emitMeta(s);
+      }
+    }
     switch (e.t) {
       case 'session':
+        if (kind === 'codex' && (s.engine?.id !== e.id || !s.contextWindow)) {
+          s.context = s.contextWindow = null;
+          lastRead = 0;
+        }
         s.engine = { kind, id: e.id, provider: prov.id };
         break;
       case 'delta':
@@ -1004,7 +1041,10 @@ async function startEngineTurn(s, text, prov) {
       case 'done': {
         s.engineRun = null;
         const u = e.usage || {};
-        s.context = (u.in || 0) + (u.cacheRead || 0);
+        if (kind !== 'codex') {
+          s.context = (u.in || 0) + (u.cacheRead || 0);
+          s.contextWindow = contextTokens(prov.id, model);
+        }
         if (u.in || u.out || u.cacheRead) recordUsage({ projectId: s.projectId, session: s.key, source: s.loop?.active ? 'loop' : 'chat', provider: kind, route: routeOutcome(s, e.isError), models: { [e.model || kind]: { in: u.in || 0, out: u.out || 0, cacheRead: u.cacheRead || 0, cacheWrite: 0, cost: 0 } } });
         if (e.isError && e.error) addItem(s, { kind: 'note', tone: e.error === 'Interrupted' ? 'warn' : 'error', text: `${ACCOUNTS[kind].app}: ${e.error}` });
         setTimeout(() => turnEndHook(s.projectId), 0);
@@ -1104,7 +1144,7 @@ async function startTurn(s, prompt, task, repick) {
   } catch {
     // sendRaw reports a missing provider
   }
-  if (!engine && shouldPick(s, repick)) {
+  if (!engine && shouldPick(s, repick) && multiAllows(multiModels(s), { provider: 'subscription', model: 'haiku' })) {
     s.status = 'running';
     broadcast({ t: 'transient', key: s.key, text: 'Choosing skills and plugins for this task…' });
     emitMeta(s);
@@ -1195,7 +1235,7 @@ const maxAgents = () => Math.min(Math.max(Number(getSettings()['multi.maxAgents'
 // A Multi lead (depth 0) always gets the agents tools; a sub-agent only while the depth setting allows another level.
 function agentsAllowed(s) {
   if (s.parent) return (s.depth || 1) < maxDepth();
-  return s.options?.route === 'multi';
+  return s.options?.route === 'multi' && !s.multiSolo;
 }
 
 function agentToken(s) {
@@ -1223,11 +1263,18 @@ Other agents may work in parallel in the same folder: change only what your task
 }
 
 function leadRoute(s) {
+  s.multiSolo = false;
   const p = getProject(s.projectId);
   const models = p.config.models || [];
   const lead = multiLead(getSettings(), listProviders(), models, entryOf(s.options));
   if (!lead) {
-    addItem(s, { kind: 'note', tone: 'warn', text: 'Multi needs a lead model that runs in Codex or Claude Code. This message runs without sub-agents.' });
+    addItem(s, { kind: 'note', tone: 'warn', text: 'Multi needs a lead model that supports sub-agents. This message runs without sub-agents.' });
+    if (models.length) {
+      s.options = withPick(s.options, projectDefault(p.config));
+      // Keep the project restriction active during retries.
+      s.multiSolo = true;
+      s.home = null;
+    }
     return;
   }
   if (!sameEntry(entryOf(lead), entryOf(s.options))) {
@@ -1318,7 +1365,7 @@ export async function agentCall(action, body = {}) {
         const want = cut > 0 ? { provider: raw.slice(0, cut), model: raw.slice(cut + 1) } : { provider: null, model: raw };
         const own = { provider: want.provider || lead.options.provider, model: want.model };
         // without a project model list any model of a connected account is allowed
-        const hit = models.find((m) => m.model === want.model && (!want.provider || (m.provider || 'subscription') === want.provider)) || (sameEntry(entryOf(lead.options), entryOf(own)) || (!models.length && providers.some((x) => x.id === (own.provider || 'subscription'))) ? own : null);
+        const hit = models.find((m) => m.model === want.model && (!want.provider || (m.provider || 'subscription') === want.provider)) || (!models.length && (sameEntry(entryOf(lead.options), entryOf(own)) || providers.some((x) => x.id === (own.provider || 'subscription'))) ? own : null);
         if (!hit) throw httpError(400, `${raw} is not one of the project's models. Call agent_models.`);
         entry = entryOf(hit);
       }
@@ -1481,7 +1528,8 @@ async function summarizeMulti(parent, item, states) {
   broadcast({ t: 'transient', key: parent.key, text: 'The orchestrator is summarizing the agents’ work…' });
   let text = '';
   try {
-    const entry = orchestratorEntry(getSettings(), providers, p.config.models || []);
+    const preferred = orchestratorEntry(getSettings(), providers, p.config.models || []);
+    const entry = multiAllows(p.config.models, preferred) ? preferred : projectDefault(p.config);
     const answer = await askOrchestrator(summaryPrompt(item.task || '', lanes), { projectId: p.id, entry });
     text = String(answer?.summary || '').trim();
     if (!text) throw new Error('it gave an empty summary');

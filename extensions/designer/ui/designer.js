@@ -1,7 +1,7 @@
 // Designer editor: edits a *.design.json file visually. Left: layers and the section library. Centre: the live
 // page at desktop, tablet or phone width (double-click text to edit it in place). Right: inspector for the
 // selected section, or page style when nothing is selected. Saves with Ctrl+S, exports a standalone HTML page,
-// and can hand the design to Claude.
+// and can hand the design to AI.
 (function () {
   'use strict';
   const R = window.DesignerRender;
@@ -88,7 +88,7 @@
       return;
     }
     if (text === S.written) return;
-    if (S.dirty && !(await mindbase.ui.confirm(`${S.path} was changed on disk (maybe by Claude). Discard your unsaved changes and reload it?`))) return;
+    if (S.dirty && !(await mindbase.ui.confirm(`${S.path} was changed on disk (maybe by AI). Discard your unsaved changes and reload it?`))) return;
     load(text, true);
     mindbase.ui.notify('Design reloaded from disk.', 'info');
   });
@@ -118,17 +118,22 @@
       $('#raw').onclick = () => mindbase.editor.open(S.path, { asText: true });
       return;
     }
-    d.sections = Array.isArray(d.sections) ? d.sections : [];
-    for (const s of d.sections) {
-      if (!s.id) s.id = R.uid();
-      if (!s.props) s.props = {};
+    if (!keepSel) S.pageId = null;
+    if (d.pages) d.pages = Array.isArray(d.pages) ? d.pages.filter(p => p && typeof p === 'object') : [];
+    for (const page of [d, ...(d.pages || [])]) {
+      if (page !== d && !page.id) page.id = R.uid();
+      page.sections = Array.isArray(page.sections) ? page.sections : [];
+      for (const s of page.sections) {
+        if (!s.id) s.id = R.uid();
+        if (!s.props) s.props = {};
+      };
     }
     d.overrides = d.overrides || {};
     S.doc = d;
     S.written = text;
     S.past = [];
     S.future = [];
-    if (!keepSel || !d.sections.some((s) => s.id === S.sel)) S.sel = null;
+    if (!keepSel || !activePage().sections.some((s) => s.id === S.sel)) S.sel = null;
     setDirty(false);
     build();
     mindbase.editor.setTitle(d.name || baseTitle(S.path));
@@ -145,6 +150,33 @@
   // ---------- start screen (opened without a file) ----------
   // 1. describe the page -> three ready combinations, 2. layout, 3. style, with a live preview on the right.
   // The side bar view can open it with { layout, preset, query } preselected.
+  const palettes = [
+    ['Paper', '#faf8f2', '#25241e', '#a3321c'],
+    ['Ocean', '#f4f9ff', '#112847', '#005db6'],
+    ['Forest', '#edf5ee', '#142f28', '#166347'],
+    ['Plum', '#fff6fb', '#351a35', '#90245f'],
+    ['Graphite', '#161719', '#f8fafc', '#ffc857'],
+    ['Midnight', '#10162a', '#f0f3ff', '#8ebaff'],
+    ['Pine', '#102621', '#f6fffa', '#76e5b7'],
+    ['Mono', '#ffffff', '#111111', '#333333'],
+  ];
+  function mountPalette(host, overrides, pick) {
+    host.className = 'site-palette';
+    host.innerHTML = '<button class="mini" type="button">Style default</button>';
+    host.firstChild.setAttribute('aria-pressed', !overrides.bg && !overrides.ink && !overrides.accent);
+    host.firstChild.onclick = () => pick({ bg: '', ink: '', accent: '' });
+    for (const [label, bg, ink, accent] of palettes) {
+      const b = document.createElement('button');
+      b.className = 'mini';
+      b.type = 'button';
+      b.setAttribute('aria-pressed', overrides.bg === bg && overrides.ink === ink && overrides.accent === accent);
+      b.innerHTML = '<i></i><i></i><i></i> ' + label;
+      [bg, ink, accent].forEach((c,i) => b.children[i].style.background = c);
+      b.onclick = () => pick({ bg, ink, accent });
+      host.append(b);
+    }
+  }
+
   async function startScreen() {
     let files = [];
     try {
@@ -163,32 +195,42 @@
     document.body.innerHTML = `<div class="start">
       <div class="start-l">
         <h1>New design</h1>
-        <p class="mb-muted">Pick a <b>layout</b> (how the page is put together) and a <b>style</b> (how it looks): ${nL} layouts and ${nS} styles, from bare browser defaults to glass, depth and motion. Everything can be changed later.</p>
+        <p class="mb-muted">Choose from ${nL} layouts and ${nS} site styles. Set colors separately for the whole site.</p>
         ${S.project ? '' : '<p class="mb-muted"><b>Open a project first.</b></p>'}
         <div class="start-names">
           <label class="fld"><span>Brand or app name · shown in the logo, menu, footer and page title</span><input id="br" class="mb-input" value="${esc(input.brand || (S.project && S.project.name) || '')}" placeholder="e.g. Acme"></label>
           <label class="fld"><span>Design name · the file in designs/</span><input id="nm" class="mb-input" value="${esc(input.name || 'Landing page')}"></label>
         </div>
+        <label class="fld"><span>Additional pages · separate names with commas</span><input id="site-pages" class="mb-input" placeholder="About, Pricing, Contact"></label>
         <section class="step"><h2>1 · What are you making? <small>fastest</small></h2>
           <input id="ask" class="pk-q big" placeholder="e.g. “kawiarnia w Krakowie”, “dark AI startup”, “portfolio fotografa”, “bardzo prosta strona”" value="${esc(input.query || '')}">
           <div id="pairs" class="pk-pairs"></div>
           <p class="hint" id="pairs-hint">Describe the page in a few words, in English or Polish, and pick one of three ready combinations. Or choose below.</p>
         </section>
         <section class="step"><h2>2 · Layout <small id="lay-name"></small></h2><div id="lay"></div></section>
-        <section class="step"><h2>3 · Style <small id="sty-name"></small></h2><div id="sty"></div></section>
+        <section class="step"><h2>3 · Site style <small id="sty-name"></small></h2><div id="sty"></div></section>
+        <section class="step"><h2>4 · Color palette</h2><div id="start-palette"></div></section>
         ${files.length ? `<section class="step"><h2>Designs in this project</h2><div class="layers">${files.map((f) => `<div class="layer" data-open="${esc(f)}">${icon('page')}<span class="t">${esc(f)}</span></div>`).join('')}</div></section>` : ''}
       </div>
       <aside class="start-r">
         <div class="pv-cap" id="pvcap"></div>
         <div class="pv" id="pv"></div>
-        <div class="mb-row" style="margin-top:10px"><button class="mb-btn primary" id="go" ${S.project ? '' : 'disabled'}>Create design</button><span class="mb-muted mb-small">Saved to designs/&lt;name&gt;.design.json</span></div>
+        <div class="mb-row" style="margin-top:10px"><button class="mb-btn" id="go" ${S.project ? '' : 'disabled'}>Create design</button><button class="mb-btn primary" id="create-ai" ${S.project ? '' : 'disabled'}>Create with AI</button></div>
       </aside>
     </div>`;
     const brand = () => ($('#br') ? $('#br').value.trim() : '');
+    let colors = {};
+    function chooseColors(next) {
+      colors = next;
+      renderPairs();
+      mountPalette($('#start-palette'), colors, chooseColors);
+      showPreview();
+    }
+    mountPalette($('#start-palette'), colors, chooseColors);
     const showPreview = () => {
       const l = hover?.layout || layout;
       const p = hover?.preset || preset;
-      P.preview($('#pv'), R.newDocument($('#nm').value || 'Landing page', p, l, brand()), { scroll: true });
+      P.preview($('#pv'), { ...R.newDocument($('#nm').value || 'Landing page', p, l, brand()), overrides: colors }, { scroll: true });
       $('#pvcap').innerHTML = `<b>${esc(R.LAYOUTS[l].label)}</b> layout · <b>${esc(R.PRESETS[p].label)}</b> style${hover ? ' <span class="mb-muted">(preview)</span>' : ''}`;
       $('#lay-name').textContent = R.LAYOUTS[layout].label;
       $('#sty-name').textContent = R.PRESETS[preset].label;
@@ -227,7 +269,7 @@
       $('#pairs').querySelectorAll('.pk-pair').forEach((b) => {
         const pr = pairs[Number(b.dataset.i)];
         if (!touched && b.dataset.i === '0') b.setAttribute('aria-pressed', 'true');
-        P.preview(b.querySelector('.pv'), R.newDocument('Preview', pr.preset, pr.layout, brand()));
+        P.preview(b.querySelector('.pv'), { ...R.newDocument('Preview', pr.preset, pr.layout, brand()), overrides: colors });
         b.onclick = () => {
           touched = true;
           use(pr);
@@ -266,15 +308,26 @@
     pvObs.observe(pvBox);
     $('#ask').focus();
     document.querySelectorAll('[data-open]').forEach((el) => (el.onclick = () => mindbase.editor.open(el.dataset.open)));
-    $('#go').onclick = async () => {
+    $('#go').onclick = () => create(false);
+    $('#create-ai').onclick = () => create(true);
+    async function create(withAI) {
+      const brief = $('#ask').value.trim();
       const name = $('#nm').value.trim() || 'Untitled design';
       let path = `designs/${slug(name)}.design.json`;
       if (files.includes(path)) path = `designs/${slug(name)}-${Date.now().toString(36).slice(-4)}.design.json`;
       const d = R.newDocument(name, preset, layout, brand());
+      d.overrides = colors;
+      seedSite(d, $('#site-pages').value);
       await mindbase.fs.write(path, JSON.stringify(d, null, 2) + '\n');
       await mindbase.editor.open(path);
+      if (withAI) {
+        const scope = d.pages?.length ? 'Fill the first page and all listed pages in one save.' : 'Infer destinations for a site or flow. Keep a single-page brief on one page.';
+        await toAI(`Use the designer skill to complete ${path}. Brief: ${brief || name}. ${scope}
+Root sections are the first page. Additional pages go in pages:[{id,name,layout,sections,comments}]. Preserve selected colors and brand. ${touched ? 'Respect the selected direction.' : 'Choose the best site style and page layouts.'}
+Replace starter content and restructure the sections for each task. Check every page before finishing.`, 'Sent the site brief to AI.');
+      }
       startScreen();
-    };
+    }
   }
 
   // ---------- layout / style drawer (over the left side of the editor) ----------
@@ -283,14 +336,14 @@
     closeDrawer();
     const d = document.createElement('div');
     d.className = 'drawer';
-    d.innerHTML = `<div class="dr-head"><b>${kind === 'layout' ? 'Choose a layout' : 'Choose a style'}</b><span class="grow"></span><button class="mini" id="dr-done">Done</button></div>
+    d.innerHTML = `<div class="dr-head"><b>${kind === 'layout' ? 'Choose a layout' : 'Choose a site style'}</b><span class="grow"></span><button class="mini" id="dr-done">Done</button></div>
       ${kind === 'layout' ? '<label class="dr-opt"><input type="checkbox" id="dr-replace"> Also replace the sections with this layout’s starter sections</label>' : ''}
       <div class="dr-hint">Hover to preview on the page, click to apply. Ctrl+Z undoes.</div><div class="dr-body"></div>`;
     $('.main').appendChild(d);
     const picker = P.mount(d.querySelector('.dr-body'), {
       kind,
-      value: kind === 'layout' ? S.doc.layout || R.DEFAULT_LAYOUT : S.doc.preset,
-      boost: S.doc.layout || R.DEFAULT_LAYOUT,
+      value: kind === 'layout' ? activePage().layout || R.DEFAULT_LAYOUT : S.doc.preset,
+      boost: activePage().layout || R.DEFAULT_LAYOUT,
       onHover: (id) => {
         S.preview = id ? { [kind]: id } : null;
         renderCanvas();
@@ -300,7 +353,7 @@
         change(() => {
           if (kind === 'layout') {
             const replace = $('#dr-replace')?.checked;
-            R.applyLayout(S.doc, id, replace);
+            R.applyLayout(activePage(), id, replace);
             if (replace) S.sel = null;
           } else S.doc.preset = id;
         });
@@ -316,8 +369,8 @@
   function openDirections(shown = []) {
     closeDrawer();
     closeDirections();
-    let ids = D.directions(S.doc, { exclude: shown });
-    if (ids.length < 3 && shown.length) (shown = []), (ids = D.directions(S.doc));
+    let ids = D.directions(pageView(), { exclude: shown });
+    if (ids.length < 3 && shown.length) (shown = []), (ids = D.directions(pageView()));
     const all = [...shown, ...ids];
     const d = document.createElement('div');
     d.className = 'dirs';
@@ -328,7 +381,7 @@
     d.innerHTML = `<div class="dr-head"><b>Compare directions</b><span class="dr-hint">Same content in contrasting styles. Click one to use it (Ctrl+Z undoes).</span><span class="grow"></span><button class="mini" id="dirs-more">Shuffle</button><button class="mini" id="dirs-close">Close</button></div><div class="dirs-grid">${card(S.doc.preset, true)}${ids.map((id) => card(id)).join('')}</div>`;
     $('.main').appendChild(d);
     d.querySelectorAll('.dir').forEach((b) => {
-      P.preview(b.querySelector('.pv'), { ...S.doc, preset: b.dataset.id, comments: [] }, { scroll: true });
+      P.preview(b.querySelector('.pv'), { ...pageView(), preset: b.dataset.id, comments: [] }, { scroll: true });
       b.onclick = () => {
         const id = b.dataset.id;
         closeDirections();
@@ -358,7 +411,7 @@
     if (old != null && !old.includes(D.MARK) && !(await mindbase.ui.confirm(`${clean} already exists and was not written by the Designer. Replace it?`))) return;
     try {
       await mindbase.fs.write(clean, D.markdown(S.doc, { source: S.path }));
-      mindbase.ui.notify(`Wrote ${clean}. Point CLAUDE.md or AGENTS.md at it so every UI build follows this direction.`, 'good');
+      mindbase.ui.notify(`Wrote ${clean}. Link it in your project instructions so every UI build follows this direction.`, 'good');
     } catch (e) {
       mindbase.ui.notify(`Could not write ${clean}: ${e.message}`, 'error');
     }
@@ -388,12 +441,13 @@
         ${Object.keys(DEVICES).map((d) => `<button class="ib" data-device="${d}" title="${d[0].toUpperCase() + d.slice(1)} (${DEVICES[d]}px)">${icon(d)}</button>`).join('')}
         <select class="mb-select" id="zoom" aria-label="Zoom"><option value="fit">Fit</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select>
         <span class="grow"></span>
-        <button class="ib" id="cmt" title="Comments and design check (C): click anything on the page to pin a note for Claude">${icon('comment')}<span class="lbl-txt"> Comments</span><span class="badge" id="cmt-n" hidden></span></button>
-        <button class="ib claude" id="ask" title="Ask Claude to change this design">${icon('sparkle')}<span class="lbl-txt"> Ask Claude</span></button>
+        <button class="ib" id="cmt" title="Comments and design check (C): click anything on the page to pin a note for AI">${icon('comment')}<span class="lbl-txt"> Comments</span><span class="badge" id="cmt-n" hidden></span></button>
+        <button class="ib claude" id="ask" title="Ask AI to change this design">${icon('sparkle')}<span class="lbl-txt"> Ask AI</span></button>
         <button class="ib" id="preview" title="Open the exported page in your browser">${icon('browser')}<span class="lbl-txt"> Preview</span></button>
         <button class="ib" id="save" title="Save (Ctrl+S)">${icon('save')}</button>
         <button class="ib primary" id="export" title="Export a standalone HTML page into the project">${icon('export')}<span class="lbl-txt"> Export HTML</span></button>
       </div>
+      <nav id="site-tabs" aria-label="Site pages"></nav>
       <div class="main">
         <aside class="side" aria-label="Layers">
           <h4>Page sections</h4>
@@ -406,6 +460,13 @@
       </div>
     </div>`;
     const name = $('#name');
+    $('#site-tabs').addEventListener('click', e => {
+      const draft = document.querySelector('.cm-pop[data-dirty] textarea');
+      if (draft) {
+        e.stopPropagation();
+        draft.focus();
+      }
+    }, true);
     name.value = S.doc.name || '';
     name.oninput = () => change(() => (S.doc.name = name.value), { soft: true });
     name.onchange = () => mindbase.editor.setTitle(S.doc.name || baseTitle(S.path));
@@ -417,11 +478,11 @@
     $('#save').onclick = save;
     $('#export').onclick = exportHtml;
     $('#preview').onclick = preview;
-    $('#ask').onclick = askClaude;
+    $('#ask').onclick = askAI;
     $('#cmt').onclick = () => setCommentMode(!S.cmode);
     $('#pins').onclick = (e) => {
       const pin = e.target.closest('.pin');
-      const c = pin && (S.doc.comments || []).find((x) => x.id === pin.dataset.c);
+      const c = pin && (activePage().comments || []).find((x) => x.id === pin.dataset.c);
       if (c) openNote(c);
     };
     $('#lib').innerHTML = Object.entries(R.SECTIONS)
@@ -432,8 +493,8 @@
       if (!b) return;
       const sec = R.newSection(b.dataset.add);
       change(() => {
-        const i = S.doc.sections.findIndex((s) => s.id === S.sel);
-        S.doc.sections.splice(i >= 0 ? i + 1 : S.doc.sections.length, 0, sec);
+        const i = activePage().sections.findIndex((s) => s.id === S.sel);
+        activePage().sections.splice(i >= 0 ? i + 1 : activePage().sections.length, 0, sec);
       });
       select(sec.id, true);
     };
@@ -455,7 +516,86 @@
     renderAll();
   }
 
+  const sitePages = () => [S.doc, ...(S.doc.pages || [])];
+  const activePage = () => S.doc.pages?.find(p => p.id === S.pageId) || S.doc;
+  const pageLabel = p => p === S.doc ? p.homeLabel || 'Home' : p.name || 'Untitled';
+  function pageView(p = activePage()) {
+    return { ...S.doc, layout: p.layout || S.doc.layout, sections: p.sections, comments: p.comments };
+  }
+  function seedSite(doc, input) {
+    for (const name of input.split(',').map(s => s.trim()).filter(Boolean)) {
+      const match = [
+        [/contact|kontakt/i, 'contact'], [/price|pricing|cennik/i, 'pricing'],
+        [/shop|sklep|product/i, 'products'], [/about|o nas/i, 'team'],
+        [/blog|news/i, 'posts'], [/gallery|portfolio|galeria/i, 'gallery'],
+        [/faq/i, 'faq'], [/service|oferta|usług/i, 'features'], [/menu/i, 'menu'],
+      ].find(([re]) => re.test(name));
+      const body = R.newSection(match?.[1] || 'text');
+      body.props.title = name;
+      (doc.pages ||= []).push({ id: R.uid(), name, layout: doc.layout, sections: [body, R.newSection('footer')] });
+    }
+  }
+  function switchPage(p) {
+    closeNote();
+    closeDrawer();
+    S.sel = null;
+    S.pageId = p === S.doc ? null : p.id;
+    S.ignored.clear();
+    $('#stage').scrollTop = 0;
+    renderAll();
+  }
+  function renderTabs() {
+    const tabs = $('#site-tabs');
+    const pages = sitePages();
+    const current = activePage();
+    tabs.innerHTML = '<button class="mini" id="overview">All pages</button><div class="page-list"></div><button class="mini" id="add-page">+ Page</button><button class="mini" id="rename-page">Rename</button>' +
+      (current === S.doc ? '' : '<button class="mini" id="remove-page">Remove</button>');
+    for (const page of pages) {
+      const b = document.createElement('button');
+      b.className = 'mini';
+      b.textContent = pageLabel(page);
+      b.setAttribute('aria-pressed', page === current);
+      b.onclick = () => switchPage(page);
+      tabs.querySelector('.page-list').append(b);
+      if (page === current) b.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    $('#add-page').onclick = async () => {
+      const names = await mindbase.ui.prompt({ prompt: 'Add pages separated by commas', placeholder: 'About, Pricing, Contact' });
+      if (!names?.split(',').some(n => n.trim())) return;
+      change(() => seedSite(S.doc, names));
+      switchPage(S.doc.pages[pages.length - 1]);
+    };
+    $('#rename-page').onclick = async () => {
+      const name = await mindbase.ui.prompt({ prompt: 'Page name', value: pageLabel(current) });
+      if (name?.trim()) change(() => current[current === S.doc ? 'homeLabel' : 'name'] = name.trim());
+    };
+    if ($('#remove-page')) $('#remove-page').onclick = async () => {
+      if (!await mindbase.ui.confirm('Remove ' + pageLabel(current) + ' and its comments?')) return;
+      change(() => S.doc.pages = S.doc.pages.filter(p => p !== current));
+      switchPage(S.doc);
+    };
+    $('#overview').onclick = () => {
+      closeDrawer();
+      closeNote();
+      const board = document.createElement('div');
+      board.className = 'dirs site-board';
+      board.innerHTML = '<div class="dr-head"><b>All pages</b><span class="grow"></span><button class="mini">Close</button></div><div class="dirs-grid"></div>';
+      $('.dz').append(board);
+      board.querySelector('button').focus();
+      board.querySelector('button').onclick = () => board.remove();
+      for (const page of pages) {
+        const card = document.createElement('button');
+        card.className = 'dir';
+        card.innerHTML = '<span class="dir-info"></span><div class="pv"></div>';
+        card.firstChild.textContent = pageLabel(page);
+        card.onclick = () => { board.remove(); switchPage(page); };
+        board.lastChild.append(card);
+      }
+      Array.from(board.lastChild.children).forEach((card, i) => P.preview(card.lastChild, pageView(pages[i]), { scroll: true }));
+    };
+  }
   function renderAll() {
+    renderTabs();
     renderLayers();
     renderCanvas();
     renderInspector();
@@ -484,7 +624,7 @@
   }
   function renderCanvas() {
     if (!S.root) return;
-    const doc = S.preview ? { ...S.doc, ...(S.preview.layout ? { layout: S.preview.layout } : {}), ...(S.preview.style ? { preset: S.preview.style } : {}) } : S.doc;
+    const doc = S.preview ? { ...pageView(), ...(S.preview.layout ? { layout: S.preview.layout } : {}), ...(S.preview.style ? { preset: S.preview.style } : {}) } : pageView();
     ensureFonts(doc);
     const scroll = $('#stage').scrollTop;
     S.root.innerHTML = `<style>${R.css(doc)}
@@ -505,11 +645,11 @@
     </style>${R.html(doc, { editable: true, img })}`;
     hoverEl = null;
     for (const el of S.root.querySelectorAll('[data-sid]')) {
-      const s = S.doc.sections.find((x) => x.id === el.dataset.sid);
+      const s = activePage().sections.find((x) => x.id === el.dataset.sid);
       el.dataset.label = R.SECTIONS[s?.type]?.label || s?.type || '';
       if (el.dataset.sid === S.sel) el.classList.add('dz-sel');
     }
-    if (!S.doc.sections.length) S.root.innerHTML += '<div style="padding:120px 20px;text-align:center;font:14px Segoe UI,sans-serif;color:#888">Empty page. Add a section from the left.</div>';
+    if (!activePage().sections.length) S.root.innerHTML += '<div style="padding:120px 20px;text-align:center;font:14px Segoe UI,sans-serif;color:#888">Empty page. Add a section from the left.</div>';
     layoutFrame();
     $('#stage').scrollTop = scroll;
   }
@@ -546,7 +686,7 @@
   // "__brand" stands for the page brand (doc.brand) in data-edit and data-img references.
   function propsOf(sid) {
     if (sid === '__brand') return (S.doc.brand = { name: R.brandOf(S.doc).name, logo: '', show: 'both', ...(S.doc.brand || {}) });
-    const s = S.doc.sections.find((x) => x.id === sid);
+    const s = activePage().sections.find((x) => x.id === sid);
     return s ? s.props : null;
   }
   function onCanvasDblClick(e) {
@@ -624,12 +764,12 @@
   // ---------- layers ----------
   function renderLayers() {
     const ul = $('#layers');
-    ul.innerHTML = S.doc.sections
+    ul.innerHTML = activePage().sections
       .map((s, i) => {
         const def = R.SECTIONS[s.type] || { label: s.type };
         const d = s.props.title || s.props.brand || s.props.label || s.props.text || '';
         return `<li class="layer ${s.id === S.sel ? 'sel' : ''}" data-id="${s.id}" draggable="true"><span class="t">${esc(def.label)}</span><span class="d">${esc(String(d).slice(0, 40))}</span><span class="acts">
-          <button data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button data-act="down" title="Move down" ${i === S.doc.sections.length - 1 ? 'disabled' : ''}>${icon('down')}</button><button data-act="dup" title="Duplicate">${icon('copy')}</button><button data-act="del" title="Delete">${icon('trash')}</button></span></li>`;
+          <button data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button data-act="down" title="Move down" ${i === activePage().sections.length - 1 ? 'disabled' : ''}>${icon('down')}</button><button data-act="dup" title="Duplicate">${icon('copy')}</button><button data-act="del" title="Delete">${icon('trash')}</button></span></li>`;
       })
       .join('');
     ul.onclick = (e) => {
@@ -654,7 +794,7 @@
       const to = e.target.closest('.layer')?.dataset.id;
       if (!dragId || !to || dragId === to) return renderLayers();
       change(() => {
-        const list = S.doc.sections;
+        const list = activePage().sections;
         const from = list.findIndex((s) => s.id === dragId);
         const [x] = list.splice(from, 1);
         list.splice(list.findIndex((s) => s.id === to), 0, x);
@@ -662,7 +802,7 @@
     };
   }
   function sectionAction(id, act) {
-    const list = S.doc.sections;
+    const list = activePage().sections;
     const i = list.findIndex((s) => s.id === id);
     if (i < 0) return;
     change(() => {
@@ -696,7 +836,7 @@
   function renderInspector() {
     const box = $('#insp');
     if (S.cmode) return commentsPanel(box);
-    const s = S.doc.sections.find((x) => x.id === S.sel);
+    const s = activePage().sections.find((x) => x.id === S.sel);
     if (!s) return pageInspector(box);
     const def = R.SECTIONS[s.type];
     if (!def) {
@@ -706,7 +846,7 @@
     box.innerHTML = `<h4><span class="grow">${esc(def.label)}</span><button class="ib" id="desel" title="Page style">${icon('page')}</button></h4>
       <div class="insp">${def.fields.map((f) => fieldHtml(f, s.props[f.key], f.key)).join('')}
       <div class="toolrow"><button class="mini" data-sact="up">Move up</button><button class="mini" data-sact="down">Move down</button><button class="mini" data-sact="dup">Duplicate</button><button class="mini" data-sact="cmt">Comment…</button><button class="mini danger" data-sact="del">Delete</button></div>
-      <div class="hint">Tip: double-click text on the page to edit it in place. Click an image of the selected section to choose another. Press C to comment on any element for Claude.</div></div>`;
+      <div class="hint">Tip: double-click text on the page to edit it in place. Click an image of the selected section to choose another. Press C to comment on any element for AI.</div></div>`;
     $('#desel').onclick = () => select(null);
     box.querySelectorAll('[data-sact]').forEach((b) => (b.onclick = () => (b.dataset.sact === 'cmt' ? openNote(null, { section: s.id, path: '', el: S.root.querySelector(`[data-sid="${CSS.escape(s.id)}"]`) }) : sectionAction(s.id, b.dataset.sact))));
     bindFields(box, s.props, def);
@@ -760,7 +900,7 @@
   function pageInspector(box) {
     const o = S.doc.overrides || {};
     const t = R.theme(S.doc);
-    const L = R.layoutOf(S.doc);
+    const L = R.layoutOf(pageView());
     const cur = (kind, id, x) => `<button class="pk-card cur" data-browse="${kind}" title="Browse ${kind}s">${kind === 'layout' ? `<span class="pk-wire">${P.wire(id)}</span>` : `<span class="pk-sw">${P.specimen(id)}</span>`}<span class="pk-info"><span class="pk-name"><b>${esc(x.label)}</b></span><small>${esc(x.note)}</small></span></button>`;
     const B = R.brandOf(S.doc);
     const mark = B.logo ? `<img src="${esc(img(B.logo))}" alt="">` : `<span class="mono" style="background:${esc(t.colors.accent)};color:${esc(t.colors.accentInk)};font-family:${esc(t.fonts.display)}">${esc(B.initials)}</span>`;
@@ -770,17 +910,20 @@
         <div class="toolrow"><button class="mini" id="logo2">${B.logo ? 'Change logo…' : 'Choose logo image…'}</button>${B.logo ? '<button class="mini" id="logo-x">Use monogram</button>' : ''}</div><div class="toolrow"><select data-b="show" class="mb-input" aria-label="Show">${[['both', 'Logo + name'], ['logo', 'Logo only'], ['name', 'Name only']].map(([v, l]) => `<option value="${v}" ${B.show === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div>
       <div class="fld"><span>Layout · how the page is built</span>${cur('layout', L.id, L)}<button class="mini" data-browse="layout">Browse ${Object.keys(R.LAYOUTS).length} layouts…</button></div>
-      <div class="fld"><span>Style · how it looks</span>${cur('style', t.id, t)}<button class="mini" data-browse="style">Browse ${Object.keys(R.PRESETS).length} styles…</button>${t.ai ? `<div class="ai-note"><b>AI look.</b> ${esc(t.ai)}</div>` : ''}<button class="mini" id="dirs" title="See this page in three contrasting styles side by side and pick one">Compare 3 directions…</button></div>
-      <label class="fld"><span>Accent colour</span><input type="color" data-o="accent" value="${esc(t.colors.accent)}"></label>
+      <div class="fld"><span>Site style · typography, shapes and effects</span>${cur('style', t.id, t)}<button class="mini" data-browse="style">Browse ${Object.keys(R.PRESETS).length} styles…</button>${t.ai ? `<div class="ai-note"><b>AI look.</b> ${esc(t.ai)}</div>` : ''}<button class="mini" id="dirs" title="See this page in three contrasting styles side by side and pick one">Compare 3 directions…</button></div>
+      <div class="fld"><span>Color palette · all pages</span><div id="site-palette"></div></div>
+      <label class="fld"><span>Accent color</span><input type="color" data-o="accent" value="${esc(t.colors.accent)}"></label>
       <label class="fld"><span>Background</span><input type="color" data-o="bg" value="${esc(t.colors.bg)}"></label>
       <label class="fld"><span>Text</span><input type="color" data-o="ink" value="${esc(t.colors.ink)}"></label>
       <label class="fld"><span>Corner radius (px)</span><input type="number" min="0" max="40" data-o="radius" value="${esc(o.radius ?? '')}" placeholder="${t.radius}"></label>
       <label class="fld"><span>Spacing</span><select data-o="density">${[['compact', 'Compact'], ['regular', 'Regular'], ['airy', 'Airy']].map(([v, l]) => `<option value="${v}" ${t.density === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <div class="toolrow"><button class="mini" id="reset">Reset colours to style</button></div>
+      <div class="toolrow"><button class="mini" id="reset">Reset style overrides</button></div>
       <div class="fld"><span>Direction for the whole project</span><button class="mini" id="dmd" title="Write this style as DESIGN.md: colours, type scale, spacing, radii, motion and do/don't rules that every later UI build follows">Export DESIGN.md…</button></div>
       <div class="hint">Select a section on the page or in the list to edit its content. Fonts load from Google Fonts in the exported page, with system fallbacks offline.</div>
     </div>`;
     box.querySelectorAll('[data-browse]').forEach((b) => (b.onclick = () => openDrawer(b.dataset.browse)));
+    const setColors = next => change(() => Object.assign(S.doc.overrides, next));
+    mountPalette($('#site-palette'), o, setColors);
     $('#dirs').onclick = () => openDirections();
     $('#dmd').onclick = exportDesignMd;
     $('#logo').onclick = $('#logo2').onclick = () => chooseImage('__brand:logo');
@@ -796,6 +939,7 @@
         change(
           () => {
             S.doc.overrides = { ...(S.doc.overrides || {}), [el.dataset.o]: el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value };
+            if (el.type === "color") mountPalette($("#site-palette"), S.doc.overrides, setColors);
           },
           { soft: true, keepInspector: true },
         ),
@@ -846,6 +990,11 @@
   }
   document.addEventListener('keydown', (e) => {
     if (!S.doc) return;
+    const board = document.querySelector('.site-board');
+    if (board) {
+      if (e.key === 'Escape') board.remove();
+      return;
+    }
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z' && !inField) {
@@ -868,12 +1017,12 @@
   });
 
   // ---------- comments ----------
-  // A comment is a note pinned to one element of the page, kept in the design file so Claude reads it there:
+  // A comment is a note pinned to one element of the page, kept in the design file so AI reads it there:
   //   { id, section, path, quote, text, status: 'open' | 'resolved', reply, by: 'check' (from the design check), rule, at }
   // section is a section id, '__brand' for the page brand or '' for the whole page; path is the prop path inside the
   // section ('title', 'items.2.text', 'image'), '' for the whole section. quote is the element's text when the comment
-  // was written, so Claude can still find it if the path moved. Claude resolves a comment and writes a one-line reply.
-  const comments = () => S.doc.comments || [];
+  // was written, so AI can still find it if the path moved. AI resolves a comment and writes a one-line reply.
+  const comments = () => activePage().comments || [];
   const openComments = () => comments().filter((c) => c.status !== 'resolved');
   let hoverEl = null;
   function setHover(el) {
@@ -916,7 +1065,7 @@
   function where(c) {
     if (!c.section) return 'Whole page';
     if (c.section === '__brand') return c.path === 'logo' ? 'Brand › Logo' : 'Brand › Name';
-    const s = S.doc.sections.find((x) => x.id === c.section);
+    const s = activePage().sections.find((x) => x.id === c.section);
     if (!s) return 'Removed section';
     const def = R.SECTIONS[s.type];
     return c.path ? `${def?.label || s.type} › ${fieldLabel(def, c.path)}` : def?.label || s.type;
@@ -924,7 +1073,7 @@
   function quoteOf(section, path) {
     const brand = R.brandOf(S.doc);
     if (section === '__brand') return path === 'logo' ? brand.logo || '(monogram)' : brand.name;
-    const s = S.doc.sections.find((x) => x.id === section);
+    const s = activePage().sections.find((x) => x.id === section);
     if (!s) return '';
     let v = path ? R.getPath(s.props, path) : s.props.title || s.props.text || s.props.name || '';
     if (Array.isArray(v)) v = v.filter((x) => typeof x === 'string').join(', ');
@@ -986,7 +1135,7 @@
         x = Math.min(whole ? r.right - 30 : r.right - 4, fr.right - 14) - n * 22;
         y = whole ? r.top + 8 : r.top - 12;
       }
-      const tip = `${i + 1}. ${where(c)}: ${c.text}${c.reply ? `\nClaude: ${c.reply}` : ''}`;
+      const tip = `${i + 1}. ${where(c)}: ${c.text}${c.reply ? `\nAI: ${c.reply}` : ''}`;
       out.push(`<button class="pin${c.status === 'resolved' ? ' done' : ''}${c.by === 'check' ? ' auto' : ''}" data-c="${esc(c.id)}" style="left:${Math.round(x - sr.left + stage.scrollLeft)}px;top:${Math.round(y - sr.top + stage.scrollTop)}px" title="${esc(tip)}">${i + 1}</button>`);
     });
     box.innerHTML = out.join('');
@@ -1018,10 +1167,10 @@
     d.setAttribute('role', 'dialog');
     d.innerHTML = `<div class="cm-head"><b>${esc(where(c || draft))}</b>${c ? `<span class="cm-st ${c.status === 'resolved' ? 'done' : ''}">${c.status === 'resolved' ? 'resolved' : 'open'}</span>` : ''}<span class="grow"></span><button class="ib" data-x title="Close (Esc)">${icon('close')}</button></div>
       ${quote ? `<div class="cm-quote">${esc(quote)}</div>` : ''}
-      ${c?.reply ? `<div class="cm-reply"><b>Claude</b> ${esc(c.reply)}</div>` : ''}
+      ${c?.reply ? `<div class="cm-reply"><b>AI</b> ${esc(c.reply)}</div>` : ''}
       <textarea rows="3" placeholder="What should change here? e.g. “too generic: say we roast in Kraków”, “make this shorter”, “use a photo of the team”">${esc(c ? c.text : '')}</textarea>
       <div class="cm-acts">${c ? `<button class="mini danger" data-del>Delete</button><button class="mini" data-res>${c.status === 'resolved' ? 'Reopen' : 'Resolve'}</button>` : ''}<span class="grow"></span><button class="mini" data-x>Cancel</button><button class="mini primary" data-ok>${c ? 'Save' : 'Comment'}</button></div>
-      <div class="hint">Ctrl+Enter saves · Esc closes${c ? '' : ' · Claude gets every open comment at once'}</div>`;
+      <div class="hint">Ctrl+Enter saves · Esc closes${c ? '' : ' · AI gets every open comment at once'}</div>`;
     document.body.appendChild(d);
     // under the element, or above it when there is no room, kept inside the window
     const r = el ? el.getBoundingClientRect() : $('#stage').getBoundingClientRect();
@@ -1043,13 +1192,13 @@
         if (c) {
           const x = comments().find((y) => y.id === c.id);
           if (x && x.text !== text) Object.assign(x, { text, status: 'open' });
-        } else S.doc.comments = [...comments(), { id: R.uid(), ...draft, quote, text, status: 'open', at: new Date().toISOString() }];
+        } else activePage().comments = [...comments(), { id: R.uid(), ...draft, quote, text, status: 'open', at: new Date().toISOString() }];
       });
     };
     d.querySelectorAll('[data-x]').forEach((b) => (b.onclick = closeNote));
     d.querySelector('[data-ok]').onclick = ok;
     if (c) {
-      d.querySelector('[data-del]').onclick = () => (closeNote(), change(() => (S.doc.comments = comments().filter((y) => y.id !== c.id))));
+      d.querySelector('[data-del]').onclick = () => (closeNote(), change(() => (activePage().comments = comments().filter((y) => y.id !== c.id))));
       d.querySelector('[data-res]').onclick = () => {
         closeNote();
         change(() => {
@@ -1070,26 +1219,26 @@
     const list = comments();
     const open = openComments();
     const pinned = new Set(open.filter((c) => c.rule).map((c) => `${c.rule}|${c.section}|${c.path}`));
-    const findings = window.DesignerReview ? window.DesignerReview.check(S.doc).filter((f) => !pinned.has(f.key) && !S.ignored.has(f.key)) : [];
+    const findings = window.DesignerReview ? window.DesignerReview.check(pageView()).filter((f) => !pinned.has(f.key) && !S.ignored.has(f.key)) : [];
     const SEV = window.DesignerReview?.SEVERITY || {};
     const item = (c, i) => `<div class="cm-item ${c.status === 'resolved' ? 'done' : ''}" data-c="${esc(c.id)}">
         <div class="cm-ih"><span class="pin static${c.status === 'resolved' ? ' done' : ''}${c.by === 'check' ? ' auto' : ''}">${i + 1}</span><b>${esc(where(c))}</b><span class="grow"></span>${c.status === 'resolved' ? `<span class="cm-st done">${icon('check')} resolved</span>` : ''}</div>
         ${c.quote ? `<div class="cm-quote">${esc(c.quote)}</div>` : ''}
         <div class="cm-text">${esc(c.text)}</div>
-        ${c.reply ? `<div class="cm-reply"><b>Claude</b> ${esc(c.reply)}</div>` : ''}
+        ${c.reply ? `<div class="cm-reply"><b>AI</b> ${esc(c.reply)}</div>` : ''}
         ${c.section && !elementFor(c) ? '<div class="hint">No longer on the page.</div>' : ''}
         <div class="toolrow"><button class="mini" data-cact="edit">Edit</button><button class="mini" data-cact="res">${c.status === 'resolved' ? 'Reopen' : 'Resolve'}</button><button class="mini danger" data-cact="del">Delete</button></div>
       </div>`;
     const done = list.length - open.length;
     box.innerHTML = `<h4><span class="grow">Comments</span><button class="ib" id="cm-close" title="Back to the inspector (Esc)">${icon('close')}</button></h4>
       <div class="insp">
-        <div class="hint">Click any text, image or section on the page to pin a note to it. Claude gets all open notes at once, fixes each one and answers on its pin.</div>
+        <div class="hint">Click any text, image or section on the page to pin a note to it. AI gets all open notes at once, fixes each one and answers on its pin.</div>
         ${list.length ? `<div class="cm-list">${list.map(item).join('')}</div>` : '<div class="cm-empty">No comments yet.</div>'}
-        <div class="toolrow"><button class="mini primary" id="cm-send" ${open.length ? '' : 'disabled'}>${icon('sparkle')} Send ${open.length || ''} ${open.length === 1 ? 'comment' : 'comments'} to Claude</button>${done ? `<button class="mini" id="cm-clear">Clear ${done} resolved</button>` : ''}</div>
+        <div class="toolrow"><button class="mini primary" id="cm-send" ${open.length ? '' : 'disabled'}>${icon('sparkle')} Send ${open.length || ''} ${open.length === 1 ? 'comment' : 'comments'} to AI</button>${done ? `<button class="mini" id="cm-clear">Clear ${done} resolved</button>` : ''}</div>
       </div>
       <h4><span class="grow">Design check</span><small class="ck-n">${findings.length || ''}</small></h4>
       <div class="insp">
-        <div class="hint">Things that make pages look AI-made or unfinished: sample copy, stock phrases, invented numbers, emoji, template chrome, stock layouts and palettes. Pin the ones you agree with; Claude fixes them with your comments.</div>
+        <div class="hint">Things that make pages look AI-made or unfinished: sample copy, stock phrases, invented numbers, emoji, template chrome, stock layouts and palettes. Pin the ones you agree with; AI fixes them with your comments.</div>
         ${findings.length ? `<div class="ck-list">${findings.map((f, i) => `<div class="ck sev-${f.severity}" data-f="${i}"><div class="cm-ih"><span class="sev">${esc(SEV[f.severity] || f.severity)}</span><b>${esc(where(f))}</b></div><div class="cm-text">${esc(f.message)}</div><div class="toolrow"><button class="mini" data-fact="pin">Pin as comment</button><button class="mini" data-fact="ign">Ignore</button></div></div>`).join('')}</div>
         <div class="toolrow"><button class="mini" id="ck-all">Pin all ${findings.length}</button></div>` : '<div class="cm-empty">Nothing to flag.</div>'}
       </div>`;
@@ -1099,7 +1248,7 @@
       it.onclick = (e) => {
         const act = e.target.closest('[data-cact]')?.dataset.cact;
         if (act === 'edit') return openNote(c);
-        if (act === 'del') return change(() => (S.doc.comments = comments().filter((y) => y.id !== c.id)));
+        if (act === 'del') return change(() => (activePage().comments = comments().filter((y) => y.id !== c.id)));
         if (act === 'res') return change(() => (c.status = c.status === 'resolved' ? 'open' : 'resolved'));
         flash(c);
       };
@@ -1107,7 +1256,7 @@
     const pin = (fs) =>
       change(() => {
         const at = new Date().toISOString();
-        S.doc.comments = [...comments(), ...fs.map((f) => ({ id: R.uid(), section: f.section, path: f.path, quote: quoteOf(f.section, f.path), text: f.message, status: 'open', by: 'check', rule: f.rule, at }))];
+        activePage().comments = [...comments(), ...fs.map((f) => ({ id: R.uid(), section: f.section, path: f.path, quote: quoteOf(f.section, f.path), text: f.message, status: 'open', by: 'check', rule: f.rule, at }))];
       });
     box.querySelectorAll('.ck').forEach((it) => {
       const f = findings[Number(it.dataset.f)];
@@ -1120,10 +1269,10 @@
     });
     if ($('#ck-all')) $('#ck-all').onclick = () => pin(findings);
     $('#cm-send').onclick = sendComments;
-    if ($('#cm-clear')) $('#cm-clear').onclick = () => change(() => (S.doc.comments = openComments()));
+    if ($('#cm-clear')) $('#cm-clear').onclick = () => change(() => (activePage().comments = openComments()));
   }
 
-  // ---------- save, export, Claude ----------
+  // ---------- save, export, AI ----------
   async function save() {
     if (!S.doc || !S.path) return;
     const text = JSON.stringify(S.doc, null, 2) + '\n';
@@ -1162,9 +1311,9 @@
       mindbase.ui.notify(`Preview failed: ${e.message}`, 'error');
     }
   }
-  async function askClaude() {
-    const sel = S.doc.sections.find((s) => s.id === S.sel);
-    const what = await mindbase.ui.prompt({ prompt: sel ? `What should Claude change in the ${R.SECTIONS[sel.type]?.label || sel.type} section?` : 'What should Claude change in this design?', placeholder: 'e.g. write real copy for our product, make it feel more premium, add a pricing section' });
+  async function askAI() {
+    const sel = activePage().sections.find((s) => s.id === S.sel);
+    const what = await mindbase.ui.prompt({ prompt: sel ? `What should AI change in the ${R.SECTIONS[sel.type]?.label || sel.type} section?` : 'What should AI change in this design?', placeholder: 'e.g. write real copy for our product, make it feel more premium, add a pricing section' });
     if (!what) return;
     if (S.dirty) await save();
     const text = `Edit the Mindbase Designer file ${S.path}${sel ? ` (focus on the section with id "${sel.id}", type ${sel.type})` : ''}.
@@ -1173,18 +1322,18 @@ Request: ${what}
 Rules: ${formatRules()}
 ${COPY_RULES}
 The Designer reloads the file automatically when you save it.`;
-    await toClaude(text, 'Sent to Claude. The design reloads when Claude saves the file.');
+    await toAI(text, 'Sent to AI. The design reloads when AI saves the file.');
   }
 
-  // What every request to Claude repeats: the file format, and how to write a page that does not look AI-made.
+  // What every request to AI repeats: the file format, and how to write a page that does not look AI-made.
   function formatRules() {
     const types = Object.entries(R.SECTIONS)
       .map(([k, d]) => `${k} (${d.fields.map((f) => f.key + (f.type === 'items' ? `[${f.sub.map((x) => x.key).join(',')}]` : f.type === 'list' ? '[]' : '')).join(', ')})`)
       .join('; ');
-    return `keep it valid JSON in the same format: { name, brand { name, logo, show }, layout, preset, overrides { accent, bg, ink, radius, density: compact|regular|airy }, sections: [{ id, type, props }], comments: [{ id, section, path, quote, text, status, reply }] }. Current layout: ${R.layoutOf(S.doc).id}; current style: ${S.doc.preset}. Layouts: ${Object.keys(R.LAYOUTS).join('|')}. Styles: ${Object.keys(R.PRESETS).join('|')}. The designer skill's CATALOG.md describes every layout and style; only change them if asked. Section types and their props: ${types}. Keep existing ids, give new sections a short random id. Images are project-relative paths or https URLs (empty = placeholder). Keep the "comments" array; change a comment only to resolve it.`;
+    return `keep it valid JSON in the same format: { name, brand { name, logo, show }, layout, preset, overrides { accent, bg, ink, radius, density: compact|regular|airy }, sections: [{ id, type, props }], comments: [{ id, section, path, quote, text, status, reply }] }. Root sections are the first page (homeLabel). Optional pages:[{id,name,layout,sections,comments}] are additional pages sharing root brand, preset and overrides. Active page: ${activePage() === S.doc ? "root" : activePage().id}. For a site request build all requested pages in one save. Current layout: ${R.layoutOf(pageView()).id}; current style: ${S.doc.preset}. Layouts: ${Object.keys(R.LAYOUTS).join('|')}. Styles: ${Object.keys(R.PRESETS).join('|')}. The designer skill's CATALOG.md describes every layout and style. For a broad redesign, actively rethink hierarchy, layout, section mix, typography and palette. Make substantive structural changes where useful. Respect explicit constraints and keep targeted edits local. Section types and their props: ${types}. Preserve ids for retained sections and all comment targets, give new sections a short random id. Images are project-relative paths or https URLs (empty = placeholder). Keep the "comments" array; change a comment only to resolve it.`;
   }
   const COPY_RULES = `Write specific, credible copy for this project (read PROJECT.md and search the memory first): real nouns, places, numbers and outcomes. Avoid what makes pages look AI-made: stock phrases (unlock, seamless, elevate, revolutionize, next-level, cutting-edge…), emoji as icons, invented round numbers (10,000+, 99.9%), a small label above every heading, "A · B · C" strings, generic buttons (Get started, Learn more), the same sentence twice, and the stock skeleton hero → logo strip → three cards → call to action. If the designer skill is available, follow it, including its "Avoid the AI look" checklist.`;
-  async function toClaude(text, note) {
+  async function toAI(text, note) {
     try {
       await mindbase.chat.send(text, { newChat: false });
       mindbase.ui.notify(note, 'info');
@@ -1192,7 +1341,7 @@ The Designer reloads the file automatically when you save it.`;
       mindbase.ui.notify(e.message, 'error');
     }
   }
-  // All open comments in one request. Claude edits the file, marks each comment resolved with a one-line reply (or
+  // All open comments in one request. AI edits the file, marks each comment resolved with a one-line reply (or
   // leaves it open and says why), and the Designer reloads and shows the replies on the pins.
   async function sendComments() {
     const open = openComments();
@@ -1215,6 +1364,6 @@ How to work:
 4. Rules: ${formatRules()}
 5. ${COPY_RULES}
 Save the file once at the end. The Designer reloads it and shows your replies on the pins.`;
-    await toClaude(text, `Sent ${open.length} comment${open.length > 1 ? 's' : ''} to Claude. Replies appear on the pins when Claude saves the file.`);
+    await toAI(text, `Sent ${open.length} comment${open.length > 1 ? 's' : ''} to AI. Replies appear on the pins when AI saves the file.`);
   }
 })();

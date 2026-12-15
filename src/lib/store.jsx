@@ -1,5 +1,5 @@
 import { mergeTranscript } from '../chat/drafts.mjs';
-// App-wide state fed by the server WebSocket: projects, Claude sessions with live transcripts and streaming
+// App-wide state fed by the server WebSocket: projects, AI sessions with live transcripts and streaming
 // drafts, memory and file change counters, settings, extensions and notifications.
 import { createContext, useContext, useEffect, useReducer, useCallback, useRef } from 'react';
 import { api, connect, onServerEvent } from './api.js';

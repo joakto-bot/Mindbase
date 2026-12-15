@@ -201,7 +201,7 @@ export function createExtension({ name, description = '' }) {
     templates: [],
   };
   writeFileSync(join(dir, 'extension.json'), `${JSON.stringify(m, null, 2)}\n`);
-  writeFileSync(join(dir, 'skills', id, 'SKILL.md'), `---\nname: ${id}\ndescription: When Claude should use this skill (one specific sentence).\n---\n\n# ${name}\n\nStep-by-step instructions for Claude.\n`);
+  writeFileSync(join(dir, 'skills', id, 'SKILL.md'), `---\nname: ${id}\ndescription: When AI should use this skill (one specific sentence).\n---\n\n# ${name}\n\nStep-by-step instructions for AI.\n`);
   const page = (title, body) => `<!doctype html>\n<html>\n<head>\n<meta charset="utf-8" />\n<link rel="stylesheet" href="/ext-api/webview.css" />\n<script src="/ext-api/mindbase.js"></script>\n<title>${title}</title>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
   writeFileSync(
     join(dir, 'ui', 'view.html'),
@@ -209,7 +209,7 @@ export function createExtension({ name, description = '' }) {
   );
   writeFileSync(
     join(dir, 'ui', 'editor.html'),
-    page(name, `<div class="mb-pad">\n  <h1>${name}</h1>\n  <p class="mb-muted" id="info"></p>\n  <button class="mb-btn" id="ask">Ask Claude about this project</button>\n</div>\n<script>\n  mindbase.project.get().then((p) => (document.getElementById('info').textContent = p ? 'Project: ' + p.name : 'No project open'));\n  document.getElementById('ask').onclick = () => mindbase.chat.send('Summarise this project in three sentences.');\n</script>`),
+    page(name, `<div class="mb-pad">\n  <h1>${name}</h1>\n  <p class="mb-muted" id="info"></p>\n  <button class="mb-btn" id="ask">Ask AI about this project</button>\n</div>\n<script>\n  mindbase.project.get().then((p) => (document.getElementById('info').textContent = p ? 'Project: ' + p.name : 'No project open'));\n  document.getElementById('ask').onclick = () => mindbase.chat.send('Summarise this project in three sentences.');\n</script>`),
   );
   return listExtensions().find((x) => x.id === id);
 }

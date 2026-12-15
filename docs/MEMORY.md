@@ -5,7 +5,7 @@ Code: `memory-engine/`. No external dependencies: Node 22.5+ with the built-in `
 ## Overview
 
 ```
- Claude (chat) ──MCP stdio──► mcp-server.mjs ──► MemoryStore (store.mjs)
+ AI (chat) ──MCP stdio──► mcp-server.mjs ──► MemoryStore (store.mjs)
                                                    │        │
                        memory/**/*.md  ◄── write ──┘        └──► .mindbase/memory.db (SQLite + FTS5, rebuildable)
                        memory/INDEX.md ◄── generated            .mindbase/memory-history/<id>/<time>.md (versions)
@@ -54,7 +54,7 @@ We chose Stripe because it supports local payment methods. Rejected: PayU (docum
 | `importance` | 0–5; affects ranking and the order of decisions in the brief |
 | `confidence` | certain, likely, hypothesis |
 | `pinned` | the note is always in the brief |
-| `private` | Claude never sees it, neither in search nor in the brief |
+| `private` | AI never sees it, neither in search nor in the brief |
 | `valid_from` / `valid_to` | the period in which the knowledge was true |
 | `supersedes` / `superseded_by` | the chain of versions of a piece of knowledge |
 | `aliases` | other names that `[[link]]` resolves |
@@ -70,19 +70,19 @@ Code blocks are skipped, and `- [ ]` (tasks) are not observations. The format is
 ## Mind map
 
 The default memory view is a mind map, and it is the memory itself, not a picture of it: every node is a note in
-memory/ or a goal or task in PROJECT.md, so edits on the map are what Claude reads through the memory_* tools.
+memory/ or a goal or task in PROJECT.md, so edits on the map are what AI reads through the memory_* tools.
 
-- Branches: Goals (PROJECT.md), one per space, Research (research/), Claude memory (Claude Code auto-memory).
+- Branches: Goals (PROJECT.md), one per space, Research (research/), AI memory (AI auto-memory).
   A note of type `hub` with `part_of [[PROJECT]]` names its space's branch.
 - Nesting: a note with `part_of [[Other note]]` (or `part_of [[a goal]]`) hangs under it.
 - Editing: Tab adds a child (a note, a goal or a task), Enter a sibling, F2 renames (the old title stays as an alias so
   links keep working), Del archives, Space folds; dragging a note onto another node moves it (space and part_of).
-- Right-click: "Expand with Claude" asks Claude to add notes under a branch, "Summarise with Claude" reviews it.
+- Right-click: "Expand with AI" asks AI to add notes under a branch, "Summarise with AI" reviews it.
 - Fold state and the view are kept per project in the app; everything else is in the notes.
 
 ## Schema
 
-The default schema is in `memory-engine/schema.mjs`. A project extends it in `.mindbase/memory-schema.json`; the easy way is **Memory → Schema → Add**. The schema has types, spaces, relations and tag groups. Each entry has a description that Claude gets from `memory_schema` and in the tool descriptions. Values outside the schema are accepted: the schema suggests, it never blocks.
+The default schema is in `memory-engine/schema.mjs`. A project extends it in `.mindbase/memory-schema.json`; the easy way is **Memory → Schema → Add**. The schema has types, spaces, relations and tag groups. Each entry has a description that AI gets from `memory_schema` and in the tool descriptions. Values outside the schema are accepted: the schema suggests, it never blocks.
 
 ## MCP tools
 
@@ -97,7 +97,7 @@ The default schema is in `memory-engine/schema.mjs`. A project extends it in `.m
 | `memory_link` | a relation between notes |
 | `memory_list` | a list with filters |
 | `memory_schema` | types, spaces, relations and tags, with note counts |
-| `session_search` | full-text search over every past chat of the project (user and Claude messages, with dates) |
+| `session_search` | full-text search over every past chat of the project (user and AI messages, with dates) |
 | `user_profile_read` | the user profile `~/.mindbase/USER.md`, shared by all projects |
 | `user_profile_update` | add facts about the user to a section of USER.md; `replaces` drops facts that are no longer true |
 
@@ -137,13 +137,13 @@ Transcripts in `.mindbase/sessions/*.jsonl` are indexed incrementally (by byte o
 
 ### Automatic capture
 
-`server/autocapture.mjs`: after a turn of 400+ characters in which Claude did not call a memory write tool, Haiku reads the exchange, the 6 most related notes and USER.md, and returns at most 3 notes and 3 user facts as JSON. A note that names an existing title in `supersedes` replaces it through `memory_supersede`. Auto notes have `source: auto` and `confidence: medium`. Setting: `memory.autoCapture`.
+`server/autocapture.mjs`: after a turn of 400+ characters in which AI did not call a memory write tool, Haiku reads the exchange, the 6 most related notes and USER.md, and returns at most 3 notes and 3 user facts as JSON. A note that names an existing title in `supersedes` replaces it through `memory_supersede`. Auto notes have `source: auto` and `confidence: medium`. Setting: `memory.autoCapture`.
 
 **Memory → Search** shows the breakdown of every score as bars. The weights are `WEIGHTS` in `store.mjs`.
 
 ## Brief
 
-Section order: pinned, related to the task (when a query is given), decisions (by importance, then date), open problems, recently changed. Sections are added while they fit in the budget (estimate: about 3.6 characters per token). Set the budget per project in **Memory → Schema**; the default is 1200 tokens. The preview shows exactly what Claude gets.
+Section order: pinned, related to the task (when a query is given), decisions (by importance, then date), open problems, recently changed. Sections are added while they fit in the budget (estimate: about 3.6 characters per token). Set the budget per project in **Memory → Schema**; the default is 1200 tokens. The preview shows exactly what AI gets.
 
 ## HTTP API (for the UI and extensions)
 
@@ -183,7 +183,7 @@ npm test
 - the graph;
 - rebuilding the index after the database is deleted.
 
-A test with a real Claude Haiku over MCP passes, but it is not in the automatic suite because it costs tokens.
+A test with a real AI Haiku over MCP passes, but it is not in the automatic suite because it costs tokens.
 
 ## Limitations
 

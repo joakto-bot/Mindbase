@@ -18,14 +18,14 @@ import { BRIDGE_TOKEN } from './openai-bridge.mjs';
 const FILE = join(DATA_DIR, 'providers.json');
 const SECRETS = join(DATA_DIR, 'secrets.json');
 const META = join(DATA_DIR, 'providers-meta.json'); // { claudeRemoved: bool, limits: per-account limit state (failover.mjs) }
-const ACCOUNTS_DIR = join(DATA_DIR, 'accounts'); // login folders of extra accounts (a second Claude, a second Codex…)
+const ACCOUNTS_DIR = join(DATA_DIR, 'accounts'); // login folders of extra accounts (a second AI, a second Codex…)
 
 export const KINDS = {
-  subscription: { label: 'Claude (subscription)', help: 'Your Claude Pro or Max plan through the signed-in Claude Code. Full support for plugins, skills, MCP and permission prompts.', needsKey: false, account: true },
-  codex: { label: 'ChatGPT (Codex CLI)', help: 'Your ChatGPT Plus, Pro or Business plan through the OpenAI Codex CLI. Runs commands and edits files on its own; Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
-  gemini: { label: 'Google Gemini (Gemini CLI)', help: 'Sign in with a Google account: a free daily quota, more with Google AI Pro or Ultra. Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
-  copilot: { label: 'GitHub Copilot (Copilot CLI)', help: 'Your GitHub Copilot subscription with its models (GPT, Claude, Gemini). Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
-  qwen: { label: 'Qwen Code', help: 'Sign in with a free Qwen account (a daily request quota). Claude Code plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  subscription: { label: 'AI subscription', help: 'Sign in with your Pro or Max plan. Full support for plugins, skills, MCP and permission prompts.', needsKey: false, account: true },
+  codex: { label: 'ChatGPT (Codex CLI)', help: 'Your ChatGPT Plus, Pro or Business plan through the OpenAI Codex CLI. Runs commands and edits files on its own; AI plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  gemini: { label: 'Google Gemini (Gemini CLI)', help: 'Sign in with a Google account: a free daily quota, more with Google AI Pro or Ultra. AI plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  copilot: { label: 'GitHub Copilot (Copilot CLI)', help: 'Your GitHub Copilot subscription with its models (GPT, Gemini). AI plugins and skills do not apply.', needsKey: false, account: true, engine: true },
+  qwen: { label: 'Qwen Code', help: 'Sign in with a free Qwen account (a daily request quota). AI plugins and skills do not apply.', needsKey: false, account: true, engine: true },
   openrouter: { label: 'OpenRouter', help: '400+ models with one key, including free ones (marked ":free"). Sign in with your account or paste a key.', baseUrl: 'https://openrouter.ai/api', needsKey: true },
   ollama: { label: 'Ollama (local, free)', help: 'Models running on this computer. Needs Ollama 0.14+ and a downloaded model that supports tools.', baseUrl: 'http://localhost:11434', needsKey: false },
   anthropic: { label: 'Anthropic API key', help: 'Pay per token from the Anthropic Console instead of the subscription.', needsKey: true },
@@ -35,7 +35,7 @@ export const KINDS = {
 
 // The Claude account keeps the id "subscription" (projects and chats store it). It is on by default and can be
 // removed like any other provider; a chat that still names it then runs on the first remaining provider.
-const SUBSCRIPTION = { id: 'subscription', kind: 'subscription', name: 'Claude', builtin: true };
+const SUBSCRIPTION = { id: 'subscription', kind: 'subscription', name: 'AI', builtin: true };
 
 const claudeRemoved = () => !!readJson(META, {}).claudeRemoved;
 function setClaudeRemoved(v) {
@@ -77,7 +77,7 @@ export function addAccount(kind, { another = false, name = '' } = {}) {
     const id = `${kind}-${n}`;
     const configDir = join(ACCOUNTS_DIR, id);
     prepareAccountDir(kind, configDir);
-    const base = kind === 'subscription' ? 'Claude' : KINDS[kind].label.replace(/ \(.*\)$/, '');
+    const base = kind === 'subscription' ? 'AI' : KINDS[kind].label.replace(/ \(.*\)$/, '');
     store([...list, { id, kind, name: String(name || `${base} ${n}`).slice(0, 60), configDir, models: {}, extraModels: [] }]);
     return listProviders().find((x) => x.id === id);
   }
@@ -296,7 +296,7 @@ export async function codexCatalog(configDir, run = runCli) {
 const ENGINE_MODELS = {
   codex: [['gpt-6-sol', 'GPT-6 Sol'], ['gpt-6-luna', 'GPT-6 Luna']],
   gemini: [['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)'], ['gemini-3-flash-preview', 'Gemini 3 Flash (preview)'], ['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash']],
-  copilot: [['claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['gpt-5', 'GPT-5'], ['gpt-5-mini', 'GPT-5 mini']],
+  copilot: [['claude-sonnet-4.5', 'Sonnet 4.5'], ['gpt-5', 'GPT-5'], ['gpt-5-mini', 'GPT-5 mini']],
   qwen: [['qwen3-coder-plus', 'Qwen3 Coder Plus']],
 };
 

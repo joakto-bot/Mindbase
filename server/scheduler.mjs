@@ -23,8 +23,8 @@ export function setNotifier(fn) {
 
 export const HEARTBEAT_TEMPLATE = `# Heartbeat checklist
 
-Claude reads this file on every heartbeat and acts only on what is due. Keep items short and checkable.
-If nothing needs attention, Claude answers HEARTBEAT_OK and you are not disturbed.
+AI reads this file on every heartbeat and acts only on what is due. Keep items short and checkable.
+If nothing needs attention, AI answers HEARTBEAT_OK and you are not disturbed.
 
 - [ ] Check whether the tests still pass; if not, find the cause and tell me.
 - [ ] Look for new TODO/FIXME comments added since the last heartbeat.
@@ -102,7 +102,7 @@ export function upsertSchedule(input) {
   const sch = input.schedule || {};
   if (sch.type === 'cron') parseCron(sch.expr);
   if (!['interval', 'daily', 'cron'].includes(sch.type)) throw new Error('Choose how often it runs');
-  if (!String(input.prompt || '').trim()) throw new Error('Write what Claude should do');
+  if (!String(input.prompt || '').trim()) throw new Error('Write what AI should do');
   getProject(input.projectId || QUICK_ID);
   const item = {
     id: input.id || randomUUID(),

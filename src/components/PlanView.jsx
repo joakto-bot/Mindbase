@@ -173,7 +173,7 @@ export default function PlanView({ project, onAsk }) {
               ))}
             </div>
             <button className="btn" onClick={refine}>
-              Refine Plan with Claude
+              Refine Plan with AI
             </button>
             <button className="btn ghost pl-edit" onClick={() => setRaw(data.text)} title="Edit PROJECT.md" aria-label="Edit PROJECT.md">
               <I name="edit" />
@@ -322,7 +322,7 @@ export default function PlanView({ project, onAsk }) {
           </div>
           <aside className="pl-log" aria-label="Log">
             <h3>Log</h3>
-            {plan.journal.length === 0 && <p className="muted small-text">Claude adds what it did here after larger milestones.</p>}
+            {plan.journal.length === 0 && <p className="muted small-text">AI adds what it did here after larger milestones.</p>}
             <LogList journal={plan.journal} />
           </aside>
         </div>

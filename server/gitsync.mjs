@@ -168,7 +168,7 @@ async function pull(p, why) {
     return true;
   } catch (e) {
     await git(p.dir, ['rebase', '--abort']).catch(() => {});
-    setState(p.id, { conflict: true, error: `Conflict while pulling (${why}). Local and remote changes touch the same lines. Resolve it in the editor or ask Claude: "resolve the GitHub conflict".\n${e.message}` });
+    setState(p.id, { conflict: true, error: `Conflict while pulling (${why}). Local and remote changes touch the same lines. Resolve it in the editor or ask AI: "resolve the GitHub conflict".\n${e.message}` });
     return false;
   }
 }

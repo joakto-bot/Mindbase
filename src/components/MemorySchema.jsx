@@ -63,7 +63,7 @@ export function SchemaView({ project, data, onSelect }) {
       setSch(await api.put(`/api/projects/${project.id}/memory/schema`, next));
       setAdding(null);
       setForm({ id: '', label: '', description: '', values: '' });
-      toast('Schema saved. Claude sees the changes in the next chat.');
+      toast('Schema saved. AI sees the changes in the next chat.');
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -113,7 +113,7 @@ export function SchemaView({ project, data, onSelect }) {
                   {kind === 'tagGroups' ? (
                     <input className="input" placeholder="Values, comma-separated" value={form.values} onChange={(e) => setForm({ ...form, values: e.target.value })} />
                   ) : (
-                    <input className="input" placeholder="Description for Claude: when to use it" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                    <input className="input" placeholder="Description for AI: when to use it" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
                   )}
                   <button className="btn primary small" onClick={save}>
                     Save
@@ -210,7 +210,7 @@ export function SchemaView({ project, data, onSelect }) {
           Memory cleanup
         </h3>
         <p className="muted small-text" style={{ margin: 0 }}>
-          Claude reviews the notes: merges duplicates, marks outdated ones by superseding them, links notes without relations, fixes types and spaces, and describes contradictions instead of guessing. Nothing is deleted, and every change goes to the history.
+          AI reviews the notes: merges duplicates, marks outdated ones by superseding them, links notes without relations, fixes types and spaces, and describes contradictions instead of guessing. Nothing is deleted, and every change goes to the history.
         </p>
         <button
           className="btn"
@@ -221,11 +221,11 @@ export function SchemaView({ project, data, onSelect }) {
                 'Clean up the project memory with the memory_* tools. 1) memory_schema and memory_list to see the whole picture. 2) Find duplicates and notes on the same topic: merge with memory_update (add the missing facts to the better note) and memory_supersede for the worse one. 3) Link notes without relations to the right hub, goal or module with memory_link; if a topic has 4+ notes and no hub, create one. 4) Fix clearly wrong types and spaces. 5) Contradictions: do not settle them yourself, add a contradicts relation and describe them in your reply. Delete nothing. End with a short list of changes.',
                 { newChat: true, options: { ...project.config.defaults, model: 'sonnet' } },
               )
-              .then(() => toast('Claude is cleaning up the memory in a new chat (Sonnet, to keep it cheap).'))
+              .then(() => toast('AI is cleaning up the memory in a new chat (Sonnet, to keep it cheap).'))
               .catch((e) => toast(e.message, 'error'))
           }
         >
-          Clean Up Memory with Claude
+          Clean Up Memory with AI
         </button>
       </section>
 
@@ -272,7 +272,7 @@ function BriefPreview({ project }) {
     <section className="panel pad-panel" style={{ marginTop: 14 }} aria-label="Brief">
       <div className="row">
         <h3 className="section-title" style={{ margin: 0 }}>
-          What Claude gets at the start of a chat
+          What AI gets at the start of a chat
         </h3>
         <div className="grow" />
         <label className="row small-text" style={{ gap: 6 }}>
@@ -290,7 +290,7 @@ function BriefPreview({ project }) {
         </button>
       </div>
       <p className="muted small-text">
-        This summary goes into every new chat, so Claude knows the key decisions right away. It reads the rest with memory_search only when it needs it. Pinned notes always come first; private notes never appear.
+        This summary goes into every new chat, so AI knows the key decisions right away. It reads the rest with memory_search only when it needs it. Pinned notes always come first; private notes never appear.
       </p>
       {brief ? (
         <>
@@ -331,7 +331,7 @@ export function SearchView({ project, data, onSelect }) {
   return (
     <div className="pad" style={{ maxWidth: 900 }}>
       <div className="row">
-        <input className="input grow" autoFocus placeholder="Search the way Claude searches (handles word forms and missing accents)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Query" />
+        <input className="input grow" autoFocus placeholder="Search the way AI searches (handles word forms and missing accents)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Query" />
         <label className="row small-text" style={{ gap: 6 }}>
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> include outdated
         </label>
@@ -345,7 +345,7 @@ export function SearchView({ project, data, onSelect }) {
         ))}
       </div>
       {hits === null ? (
-        <p className="muted">Type a query. The score is a sum of signals: the longer the bar, the higher the note ranks for Claude.</p>
+        <p className="muted">Type a query. The score is a sum of signals: the longer the bar, the higher the note ranks for AI.</p>
       ) : hits.length === 0 ? (
         <p className="muted">Nothing matches.</p>
       ) : (

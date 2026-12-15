@@ -26,7 +26,7 @@ export async function explain(item) {
 async function generate(item) {
   const d = item.details || {};
   const facts = [
-    `Rodzaj: ${item.kind === 'plugin' ? 'wtyczka Claude Code' : 'skill Claude Code'}`,
+    `Rodzaj: ${item.kind === 'plugin' ? 'wtyczka AI' : 'skill AI'}`,
     `Name: ${item.name}`,
     `Author's description: ${item.description || '(none)'}`,
     d.skills?.length ? `Skille: ${d.skills.map((s) => s.name).join(', ')}` : '',

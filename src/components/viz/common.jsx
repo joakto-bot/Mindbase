@@ -142,7 +142,7 @@ export function wrapLines(text, maxChars, maxLines = 2) {
 export const GROUPS = [
   { id: 'plan', label: 'Plan and goals', varName: '--g-plan' },
   { id: 'knowledge', label: 'Project knowledge', varName: '--g-knowledge' },
-  { id: 'claude', label: 'Claude memory', varName: '--g-claude' },
+  { id: 'claude', label: 'AI memory', varName: '--g-claude' },
   { id: 'missing', label: 'Missing notes', varName: '--g-missing' },
 ];
 

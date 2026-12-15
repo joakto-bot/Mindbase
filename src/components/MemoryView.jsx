@@ -25,7 +25,7 @@ const KINDS = [
   ['plan', 'Plan'],
   ['notes', 'Notes'],
   ['research', 'Research'],
-  ['claude', 'Claude memory'],
+  ['claude', 'AI memory'],
   ['missing', 'Missing'],
 ];
 const kindOf = (n) => (n.group === 'knowledge' ? (n.id.startsWith('research:') ? 'research' : 'notes') : n.group);
@@ -224,7 +224,7 @@ export default function MemoryView({ project, initialView, initialNote }) {
           ) : knowledge === 0 ? (
             <div className="empty" style={{ margin: 22 }}>
               <b>The project memory is still empty.</b>
-              <p style={{ margin: '8px auto 0', maxWidth: '60ch' }}>Claude writes notes to the memory/ folder while it works: decisions, findings, solved problems. You can also ask directly, for example “remember that payments go through Stripe”.</p>
+              <p style={{ margin: '8px auto 0', maxWidth: '60ch' }}>AI writes notes to the memory/ folder while it works: decisions, findings, solved problems. You can also ask directly, for example “remember that payments go through Stripe”.</p>
             </div>
           ) : view === 'graph' ? (
             <Constellation {...common} />
@@ -346,8 +346,8 @@ function Reader({ project, node, data, model, onClose, onSelect, floating = fals
             <button className="btn small" onClick={() => patch({ pinned: !node.pinned }, node.pinned ? 'Unpinned.' : 'Pinned: the note is always in the brief.')}>
               {node.pinned ? 'Unpin' : 'Pin'}
             </button>
-            <button className="btn small" onClick={() => patch({ private: !node.private }, node.private ? 'Claude can see the note again.' : 'Private: Claude will not see it in search or the brief.')}>
-              {node.private ? 'Unhide' : 'Hide from Claude'}
+            <button className="btn small" onClick={() => patch({ private: !node.private }, node.private ? 'AI can see the note again.' : 'Private: AI will not see it in search or the brief.')}>
+              {node.private ? 'Unhide' : 'Hide from AI'}
             </button>
             {node.status !== 'archived' && (
               <button className="btn small" onClick={() => patch({ status: 'archived' }, 'Archived.')}>

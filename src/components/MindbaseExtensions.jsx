@@ -26,7 +26,7 @@ export function MindbaseExtensionsSection({ project, onSaved }) {
     try {
       const r = await api.post(`/api/projects/${project.id}/template`, { ext: ext.id, template: t.id });
       await wb.sendToChat(r.adaptPrompt, { newChat: true });
-      toast(`Copied ${r.copied.length} files${r.skipped.length ? `, skipped ${r.skipped.length} that already exist` : ''}. Claude is adapting the template in a new chat.`, 'good');
+      toast(`Copied ${r.copied.length} files${r.skipped.length ? `, skipped ${r.skipped.length} that already exist` : ''}. AI is adapting the template in a new chat.`, 'good');
     } catch (e) {
       toast(e.message, 'error');
     } finally {

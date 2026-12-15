@@ -24,7 +24,7 @@ export const PRESETS = [
   {
     id: 'big',
     name: 'Large project',
-    text: 'Full discipline: planning, TDD, reviewed subagents, a tidy CLAUDE.md.',
+    text: 'Full discipline: planning, TDD, reviewed subagents, clear project instructions.',
     plugins: [
       'typescript-lsp@claude-plugins-official',
       'context-mode@context-mode',
@@ -125,7 +125,7 @@ export function ExtensionPicker({ value, onChange, plugins, skills, onMoveSkill 
               Global skills
             </h3>
             <p className="muted small-text" style={{ marginTop: -4 }}>
-              They load in every Claude session, also outside Mindbase. Move them to the library to turn them on only where they are needed.
+              They load in every AI session, also outside Mindbase. Move them to the library to turn them on only where they are needed.
             </p>
             <div className="panel">
               {skills.global.map((s) => (
@@ -248,7 +248,7 @@ export default function ExtensionsTab({ project, onSaved, onCatalog }) {
         />
       </div>
       <p className="muted small-text" style={{ margin: 0 }}>
-        Changes apply from the next message: Mindbase then restarts Claude with the new set and resumes the same chat. Hover a plugin or skill to see what it does.
+        Changes apply from the next message: Mindbase then restarts AI with the new set and resumes the same chat. Hover a plugin or skill to see what it does.
       </p>
       <ExtensionPicker value={value} onChange={save} plugins={plugins} skills={skills} onMoveSkill={moveSkill} />
       <MindbaseExtensionsSection project={project} onSaved={onSaved} />

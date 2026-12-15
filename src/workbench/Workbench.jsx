@@ -287,7 +287,7 @@ export default function Workbench() {
       { id: 'workbench.action.reloadWindow', title: 'Reload Window', category: 'Developer', run: () => (window.mbDesktop ? window.mbDesktop.reload() : location.reload()) },
       { id: 'workbench.action.toggleDevTools', title: 'Toggle Developer Tools', category: 'Developer', run: () => window.mbDesktop?.devtools() },
       { id: 'workbench.action.quit', title: 'Exit', category: 'File', run: () => (window.mbDesktop ? window.mbDesktop.quit() : window.close()) },
-      { id: 'extensions.catalog', title: 'Browse Plugin Catalog (Claude Code)', category: 'Extensions', run: () => wb.openEditor('catalog') },
+      { id: 'extensions.catalog', title: 'Browse Plugin Catalog', category: 'Extensions', run: () => wb.openEditor('catalog') },
       {
         id: 'extensions.create',
         title: 'Create New Mindbase Extension...',

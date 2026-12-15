@@ -1,5 +1,5 @@
 // Text editor for project files (Monaco), with save, dirty state, conflict detection, Markdown preview,
-// image preview and "Ask Claude" actions on the selection.
+// image preview and "Ask AI" actions on the selection.
 import { useEffect, useRef, useState } from 'react';
 import monaco from './monaco.js';
 import { api } from '../lib/api.js';
@@ -13,6 +13,8 @@ const IMG = /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i;
 export default function FileEditor({ tab, visible, project }) {
   const { state, toast } = useStore();
   const wb = useWB();
+  const currentWB = useRef(wb);
+  currentWB.current = wb;
   const path = tab.input.path;
   const host = useRef(null);
   const ed = useRef(null);
@@ -20,6 +22,7 @@ export default function FileEditor({ tab, visible, project }) {
   const saved = useRef({ version: 0, mtime: 0 });
   const [info, setInfo] = useState(null); // { binary, tooLarge, size }
   const [err, setErr] = useState(null);
+  const [selected, setSelected] = useState(false);
   const [preview, setPreview] = useState(false);
   const [previewText, setPreviewText] = useState('');
   const s = state.settings;
@@ -103,6 +106,7 @@ export default function FileEditor({ tab, visible, project }) {
       if (lang === 'markdown') setPreviewText(model.current.getValue());
     });
     const sub2 = e.onDidChangeCursorPosition((ev) => wb.setCursor({ line: ev.position.lineNumber, col: ev.position.column, language: lang, path }));
+    e.onDidChangeCursorSelection(({ selection }) => setSelected(!selection.isEmpty()));
     const selectionText = () => {
       const sel = e.getSelection();
       const text = sel && !sel.isEmpty() ? model.current.getValueInRange(sel) : '';
@@ -110,33 +114,34 @@ export default function FileEditor({ tab, visible, project }) {
     };
     e.addAction({
       id: 'mb.askClaude',
-      label: 'Claude: Ask About Selection',
+      label: 'AI: Ask About Selection',
       contextMenuGroupId: '0_claude',
       contextMenuOrder: 1,
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyA],
       run: () => {
         const { text, from, to } = selectionText();
-        wb.focusChat({ attach: path, text: text ? `About ${path} lines ${from}-${to}:\n\`\`\`\n${text.slice(0, 6000)}\n\`\`\`\n` : `About @${path}: ` });
+        wb.setChatScope('project');
+        wb.focusChat(text ? { mode: 'chat', selection: { path, from, to, text } } : { mode: 'chat', attach: path });
       },
     });
     e.addAction({
       id: 'mb.explain',
-      label: 'Claude: Explain This Code',
+      label: 'AI: Explain This Code',
       contextMenuGroupId: '0_claude',
       contextMenuOrder: 2,
       run: () => {
         const { text, from, to } = selectionText();
-        wb.sendToChat(text ? `Explain this code from ${path} (lines ${from}-${to}):\n\`\`\`${lang}\n${text.slice(0, 8000)}\n\`\`\`` : `Explain the file @${path}.`).catch((er) => toast(er.message, 'error'));
+        currentWB.current.sendToChat(text ? `Explain this code from ${path} (lines ${from}-${to}):\n\`\`\`${lang}\n${text}\n\`\`\`` : `Explain the file @${path}.`).catch((er) => toast(er.message, 'error'));
       },
     });
     e.addAction({
       id: 'mb.fix',
-      label: 'Claude: Fix or Improve This Code',
+      label: 'AI: Fix or Improve This Code',
       contextMenuGroupId: '0_claude',
       contextMenuOrder: 3,
       run: () => {
         const { text, from, to } = selectionText();
-        wb.sendToChat(text ? `In ${path}, lines ${from}-${to}, find bugs and improve this code. Edit the file directly:\n\`\`\`${lang}\n${text.slice(0, 8000)}\n\`\`\`` : `Review @${path} for bugs and fix them directly in the file.`).catch((er) => toast(er.message, 'error'));
+        currentWB.current.sendToChat(text ? `In ${path}, lines ${from}-${to}, find bugs and improve this code. Edit the file directly:\n\`\`\`${lang}\n${text}\n\`\`\`` : `Review @${path} for bugs and fix them directly in the file.`).catch((er) => toast(er.message, 'error'));
       },
     });
     e.addAction({ id: 'mb.save', label: 'File: Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => save() });
@@ -173,7 +178,7 @@ export default function FileEditor({ tab, visible, project }) {
     return () => clearTimeout(t);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // changes on disk (Claude editing the file, git pull)
+  // changes on disk (AI editing the file, git pull)
   const ev = state.fsEvents[project.id];
   useEffect(() => {
     if (!ev || !ev.paths.includes(path)) return;
@@ -204,7 +209,13 @@ export default function FileEditor({ tab, visible, project }) {
     );
   }
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      {selected && !info?.binary && (
+        <div className="row" style={{ position: 'absolute', right: 24, bottom: 18, zIndex: 4 }}>
+          <button className="btn small primary" onClick={() => ed.current.getAction('mb.askClaude').run()}>Ask AI</button>
+          <button className="btn small" title="Send selection to AI for direct edits" onClick={() => ed.current.getAction('mb.fix').run()}>Fix with AI</button>
+        </div>
+      )}
       {info?.binary && (
         <div className="pad muted">
           {info.tooLarge ? 'The file is too large to open in the editor.' : 'The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.'}{' '}

@@ -9,8 +9,8 @@ An extension is a folder in `%USERPROFILE%\.mindbase\extensions\<id>\` with an `
 | Panel | a tab in the bottom panel, next to Terminal | an HTML page |
 | Command | the command palette (`Ctrl+Shift+P`) | JSON |
 | Chat mode | a chip above the chat message box, with its own fields | JSON + a prompt |
-| Skill | Claude loads it when the task matches its description | a `SKILL.md` folder |
-| Template | files copied into the project, then adapted by Claude | a folder |
+| Skill | AI loads it when the task matches its description | a `SKILL.md` folder |
+| Template | files copied into the project, then adapted by AI | a folder |
 
 Views, editors and panels are plain HTML and JavaScript. No build step and no framework are needed.
 
@@ -49,7 +49,7 @@ The fastest start: **Extensions: Create New Mindbase Extension…** in the comma
       "id": "page",
       "label": "New page",
       "icon": "file-add",
-      "description": "Claude adds a page to the site.",
+      "description": "AI adds a page to the site.",
       "fields": [
         { "id": "page", "label": "Page", "type": "text", "placeholder": "e.g. About" },
         { "id": "tone", "label": "Tone", "type": "select", "options": ["calm", "bold", "playful"], "default": "calm" }
@@ -96,7 +96,7 @@ The `prompt` of a mode can use placeholders:
 - `{{text}}`: what the user typed in the message box;
 - `{{<field id>}}`: the value of a field;
 - `{{project.name}}`, `{{project.dir}}`, `{{project.mainGoal}}`;
-- `{{ext.dir}}`: the extension's folder, e.g. to point Claude at a reference file.
+- `{{ext.dir}}`: the extension's folder, e.g. to point AI at a reference file.
 
 Mindbase puts `[Mode: <label> (extension <name>)]` in front of the prompt, so the transcript shows which mode was used.
 
@@ -116,7 +116,7 @@ description: Use when adding or changing pages of a site built with Sitemaker (s
 2. ...
 ```
 
-The `description` decides when Claude loads the skill, so make it one specific sentence. The body is loaded only when it is needed.
+The `description` decides when AI loads the skill, so make it one specific sentence. The body is loaded only when it is needed.
 
 ### Templates
 
@@ -172,7 +172,7 @@ Every call returns a promise.
 | `memory.search(q)`, `memory.brief(q)`, `memory.graph()` | the project memory |
 | `memory.write({title, body, type, tags, ...})` | a new memory note |
 | `plan.get()` | the parsed `PROJECT.md`: main goal, goals, tasks, log |
-| `chat.send(text, {mode, modeOptions, newChat})` | send a message to Claude; returns `{key}` |
+| `chat.send(text, {mode, modeOptions, newChat})` | send a message to AI; returns `{key}` |
 | `chat.open()` | show the chat |
 | `editor.open(path, {line})` | open a file in its editor |
 | `editor.openEditor(editorId, input, title)` | open one of this extension's editors with an `input` object |
@@ -218,8 +218,8 @@ Call `editor.setDirty(true)` after each change, so the tab shows the unsaved dot
 ## Example: a Sitemaker on top of the Designer
 
 1. **Extensions: Create New Mindbase Extension…**, name it `Sitemaker`.
-2. In `extension.json`, add a command `{ "id": "newPage", "title": "Sitemaker: New Page", "command": "designer.new" }` to reuse the Designer, and a mode that asks Claude to turn every `designs/*.design.json` into pages of a site.
-3. In the skill, describe your site format and how Claude should build it (for example: read each design, export its HTML with the Designer format, put pages in `site/`, keep a shared navigation).
+2. In `extension.json`, add a command `{ "id": "newPage", "title": "Sitemaker: New Page", "command": "designer.new" }` to reuse the Designer, and a mode that asks AI to turn every `designs/*.design.json` into pages of a site.
+3. In the skill, describe your site format and how AI should build it (for example: read each design, export its HTML with the Designer format, put pages in `site/`, keep a shared navigation).
 4. In `ui/view.html`, list `designs/` with `mindbase.fs.list('designs')` and add a **Build site** button that runs `mindbase.chat.send(...)` with the mode.
 5. Turn the extension on in the project. Its mode appears above the message box; its view appears in the activity bar.
 

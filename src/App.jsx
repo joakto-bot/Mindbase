@@ -1,4 +1,4 @@
-// Mindbase app root: the VS Code-style workbench around Claude Code.
+// Mindbase app root: the VS Code-style workbench around AI.
 import { useStore } from './lib/store.jsx';
 import { WorkbenchProvider } from './workbench/wb.jsx';
 import Workbench from './workbench/Workbench.jsx';

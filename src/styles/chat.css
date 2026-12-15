@@ -160,6 +160,10 @@
 .a-text.md {
   line-height: 1.6;
 }
+.a-text.md img {
+  max-width: 100%;
+  height: auto;
+}
 
 /* tool lines */
 .tl {
@@ -603,7 +607,13 @@
   gap: 4px;
   padding: 6px 8px 0;
 }
+.attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .attach {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 4px;

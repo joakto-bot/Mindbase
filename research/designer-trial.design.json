@@ -1,0 +1,49 @@
+{
+  "$schema": "mindbase-designer/1",
+  "name": "Forma — ceramika z Łodzi",
+  "brand": { "name": "Forma", "show": "name" },
+  "lang": "pl",
+  "homeLabel": "Start",
+  "layout": "classic",
+  "preset": "japandi",
+  "overrides": { "bg": "#103C32", "ink": "#FFF9EC", "accent": "#F9DA91", "density": "regular" },
+  "sections": [
+    { "id": "p7cw4rk", "type": "hero", "props": {
+      "variant": "poster", "eyebrow": "{brand} / Pracownia ceramiki w Łodzi",
+      "title": "Glina pamięta dotyk dłoni",
+      "text": "Na kole zostawiamy w glinie płytkie rowki. Po wypale wyczujesz je pod kciukiem, gdy sięgniesz po kubek.",
+      "primary": "", "secondary": "", "image": "", "note": "Kolekcja „Ślad”"
+    } },
+    { "id": "q5vt2ab", "type": "text", "props": {
+      "title": "Dwa szkliwa z jednego pieca",
+      "body": "W Mchu zielone szkliwo zbiera się w rowkach i ciemnieje. W Owsie przez mleczną warstwę prześwitują brunatne drobiny kamionki. Każde naczynie z kolekcji „Ślad” toczymy w obu wersjach."
+    } }
+  ],
+  "comments": [],
+  "pages": [
+    { "id": "kolekcja", "name": "Kolekcja", "layout": "menu", "sections": [
+      { "id": "x2lg6nm", "type": "menu", "props": {
+        "title": "Ślad — od espresso do kolacji",
+        "items": [
+          { "name": "Czarka", "desc": "90 ml. Grube dno trzyma ciepło espresso.", "price": "65 zł" },
+          { "name": "Kubek", "desc": "320 ml. Szerokie ucho mieści dwa palce.", "price": "110 zł" },
+          { "name": "Miska", "desc": "Ø 16 cm. Zaokrąglony brzeg ułatwia wybranie ostatniej łyżki zupy.", "price": "135 zł" },
+          { "name": "Talerz", "desc": "Ø 24 cm. Lekko podniesiony rant zatrzymuje sos.", "price": "155 zł" }
+        ]
+      } },
+      { "id": "z8dy1ks", "type": "links", "props": { "items": [
+        { "label": "Zapytaj o dostępność Mchu i Owsa", "url": "mailto:pracownia@forma.example?subject=Kolekcja%20%C5%9Alad" }
+      ] } }
+    ], "comments": [] },
+    { "id": "kontakt", "name": "Kontakt", "layout": "bizcard", "sections": [
+      { "id": "m3fj9we", "type": "text", "props": {
+        "eyebrow": "{brand} / Łódź, Stare Polesie",
+        "title": "Weź kubek do ręki",
+        "body": "Pracownię otwieramy po umówieniu wizyty. Napisz, kiedy chcesz wpaść i które naczynia odłożyć. W odpowiedzi potwierdzimy termin i podamy wskazówki dojazdu."
+      } },
+      { "id": "h6ub4rt", "type": "links", "props": { "items": [
+        { "label": "pracownia@forma.example", "url": "mailto:pracownia@forma.example?subject=Wizyta%20w%20pracowni" }
+      ] } }
+    ], "comments": [] }
+  ]
+}

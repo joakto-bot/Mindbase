@@ -5,13 +5,13 @@ created: 2026-12-10
 # Mindbase
 
 ## Main goal
-Mindbase: a free desktop app (Windows) where you describe software and Claude builds it: well-engineered code, a UI that doesn't look AI-made, with as much or as little hand-holding as you choose.
+Mindbase: a free desktop app (Windows) where you describe software and AI builds it: well-engineered code, a UI that doesn't look AI-made, with as much or as little hand-holding as you choose.
 
 **Done when:** a new user installs Mindbase from a public GitHub release and finishes onboarding in under 10 minutes. In Autopilot, Mindbase builds all 3 benchmark projects, and each one passes its tests, lint and type checks, passes the code-review and "non-AI look" checklists, and uses at least 30% fewer tokens than the goal-1 baseline.
 
 ## Context
 - For: developers and makers. Released free and public on GitHub, Windows first.
-- Stack: Electron, React/Vite, Node server, Claude Code CLI (the user's own subscription), SQLite + local embeddings for memory.
+- Stack: Electron, React/Vite, Node server, AI providers via CLI or API, SQLite + local embeddings for memory.
 - Already built: chat modes (Plan, Loop, Deep Research), Auto and Multi model routing, Auto-pick of skills/plugins, per-project plugin sets, persistent memory, Designer, checkpoints, automations, VSCodium, GitHub sync (see README.md).
 - Order of work: 1 → 2 → re-plan goals 3–7 from the research backlog → 3 → 4 → 5 → 6 → 7.
   - Measure first, so every change can be judged against numbers.
@@ -53,7 +53,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] axe-core accessibility audit inside ui_screenshot (#4)
 - [~] Output that doesn't look AI-made (sites and apps)
   - [x] Anti-pattern checklist (generic gradients, emoji bullets, hero with three cards, filler copy…) (Designer: Design check; general builds: UI Quality ui_check, also a CI gate)
-  - [x] Designer: comments pinned to elements, resolved by Claude in one request
+  - [x] Designer: comments pinned to elements, resolved by AI in one request
   - [x] Mandatory design-direction step before any UI code (UI Quality skill phase 1 + ui_direction; Designer exports DESIGN.md; enforce in Autopilot when it exists)
   - [x] Design-taste skill for web/app builds; more Designer styles (ui-quality skill; 97 Designer styles with AI-look marks; Compare 3 directions)
   - [x] Screenshot review loop against the checklist (ui_screenshot in Mindbase's own Chromium instead of Playwright, with an in-page audit)
@@ -68,12 +68,15 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
   - [ ] Keep only changes that improve the benchmark
 - [~] Public release
   - [ ] Check Anthropic's terms for a third-party app on the user's subscription and for account rotation; state the rule in the docs (#1)
-  - [ ] Onboarding wizard: Claude CLI + sign-in check, first project template
+  - [ ] Onboarding wizard: AI CLI + sign-in check, first project template
   - [ ] Starter preset for new projects: TypeScript strict, ESLint, a test runner (#14)
   - [~] App UI polish, auto-update, GitHub Releases (memory and plan views redone)
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
+- [x] Collapse Multi agents under their conversation in AI Chats
+- [x] Active file context, selection actions and large text attachments in chat
+- [x] Designer multi-page workflow, independent palettes and AI redesign
 - [x] Allow project task additions in Plan and other project modes and run account CLIs in the background
 - [x] Publish the GitHub overview, topics and user guide
 - [x] Isolate chat drafts, protect pending sends and recover chat history after reconnect
@@ -85,7 +88,7 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - [x] P1 E2E tests and sessions.mjs decomposition alongside Smart context goals
 - [x] P2 Resume, Checkpoint Timeline, optional Visual QA, duplicate-note archiving and diagnostics
 - [x] Connect ChatGPT and show the full project model catalog
-- [x] Agree on the scope and plan with Claude
+- [x] Agree on the scope and plan with AI
 - [x] Goal 1: first commit (baseline)
 - [x] Goal 1: CI for npm test (GitHub Actions)
 - [x] Token usage statistics in Settings → Token Usage (goal 6)
@@ -100,6 +103,8 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-14: Added Designer 1.8 multi-page editing, shared palettes and linked export. Verified a three-page AI trial at three widths in Electron.
+- 2026-12-14: Nested Multi agents under their chats and kept agent titles searchable.
 - 2026-12-14: Added project task saving across modes and moved CLI account operations into background jobs with optional in-app input.
 - 2026-12-14: Updated GitHub About and topics, rewrote the README and moved the detailed guide to docs/GUIDE.md.
 - 2026-12-14: Improved chat drafts, attachment handling, reconnect recovery and project switching. Build, 152 tests and Electron chat smoke checks passed.
@@ -117,9 +122,9 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - 2026-12-10: Project created in Mindbase.
 - 2026-12-10: Scope agreed. Plan refined into 7 goals, including a big research phase and an AI code-quality goal.
 - 2026-12-10: First git commit. Added token usage statistics (Settings → Token Usage, ~/.mindbase/usage.jsonl).
-- 2026-12-10: Designer 1.4.0: comments pinned to elements and sent to Claude in one request, a deterministic Design check (anti-slop rules from the research), an "Avoid the AI look" list in the designer skill, and Swiss instead of warm editorial as the classic default.
+- 2026-12-10: Designer 1.4.0: comments pinned to elements and sent to AI in one request, a deterministic Design check (anti-slop rules from the research), an "Avoid the AI look" list in the designer skill, and Swiss instead of warm editorial as the classic default.
 - 2026-12-10: Memory research (agent memory and setup studies 2024–2026) saved in research/E-memory-and-agent-config.md and docs/MEMORY-RESEARCH.md. Memory tab and plan redone: a subtle palette where colour = memory space, 15 layouts (maps, networks, 3D, time, lists), the plan as roadmap, board and map. Fixed the 3D views, which two copies of three.js had broken.
-- 2026-12-11: Account failover and plan handoff (spec 2026-12-11): extra Claude/Codex accounts with their own login folder, a fallback order in Settings, automatic switch at the limit with the conversation carried over (full or summary), waiting for the reset that survives a restart, per-account limits in Token Usage, and a new project's approved plan executed in a fresh chat.
+- 2026-12-11: Account failover and plan handoff (spec 2026-12-11): extra AI accounts with their own login folder, a fallback order in Settings, automatic switch at the limit with the conversation carried over (full or summary), waiting for the reset that survives a restart, per-account limits in Token Usage, and a new project's approved plan executed in a fresh chat.
 - 2026-12-11: Provider model lists load in the form before saving; model roles named Main/Strong/Fast instead of Opus/Sonnet/Haiku; new "OpenAI-compatible API" provider kind with a built-in Anthropic↔OpenAI bridge (server/openai-bridge.mjs), so NVIDIA, Groq, DeepSeek etc. work without a proxy.
 - 2026-12-11: Auto/Multi model routing, sectioned model menu, Swarm replaced by Multi, newest-first provider scan.
 - 2026-12-12: Multi: when all lanes finish, the orchestrator summarizes their work in the Multi chat (plan card: summarizing → done).
@@ -133,3 +138,12 @@ Mindbase: a free desktop app (Windows) where you describe software and Claude bu
 - 2026-12-14: Local verification passed 140 tests, 19 benchmark checks with metrics enabled and the production build. GitHub destination and subscription approval pending.
 - 2026-12-14: Added separate project windows sharing one server. Verified the production build and a three-window Electron smoke test.
 - 2026-12-14: Enabled Codex leads in Multi and fixed Windows npm shim detection. All 143 tests passed.
+- 2026-12-14: Unified assistant labels as AI across Designer, the workbench, notifications and user guides.
+- 2026-12-14: Fixed Codex chat context usage and window percentage. Verified with a local rollout, 155 tests and production build.
+- 2026-12-14: Fixed local Markdown image previews in live and saved chat replies. Verified the logo PNG through the project server.
+- 2026-12-14: Applied the selected purple Layers logo to Mindbase, Windows icons, embedded editor and GitHub README.
+- 2026-12-14: Rewrote the project description around shared Markdown memory across AI models and checked GitHub contributor attribution.
+- 2026-12-14: Added removable active file context, selection actions and large text paste attachments. All 161 tests passed.
+- 2026-12-14: Compared 12 GitHub repositories and added the validated github-repo skill to the Mindbase library.
+- 2026-12-14: Restricted Multi leads, agents, retries and tool selection to configured project models. All 162 tests passed.
+- 2026-12-14: Upgraded github-repo to v2 for repository creation and tested its README checker on Mindbase and a broken fixture.

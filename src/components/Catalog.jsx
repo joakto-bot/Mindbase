@@ -294,10 +294,10 @@ function Sources() {
   return (
     <div className="panel" style={{ padding: 18, display: 'grid', gap: 14, maxWidth: 760 }}>
       <p style={{ margin: 0 }}>
-        A source is a GitHub repository with a catalog of plugins or skills (a Claude Code marketplace). Once added, its plugins and skills appear in the catalog.
+        A source is a GitHub repository with a catalog of plugins or skills. Once added, its plugins and skills appear in the catalog.
       </p>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <input className="input" placeholder="owner/repo, e.g. anthropics/skills" value={src} onChange={(e) => setSrc(e.target.value)} />
+        <input className="input" placeholder="owner/repository" value={src} onChange={(e) => setSrc(e.target.value)} />
         <button className="btn primary" disabled={busy || !src.trim()} onClick={() => run(() => api.post('/api/marketplaces', { source: src.trim() }), 'Source added.')}>
           Add Source
         </button>

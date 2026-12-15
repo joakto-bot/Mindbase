@@ -7,6 +7,20 @@ description: Write or edit Mindbase Designer pages (*.design.json). Use when the
 
 A design is a JSON file, usually `designs/<name>.design.json`. The Designer renders it live and exports standalone HTML. Edit the file directly; the open editor reloads when you save.
 
+## Scope and redesign
+
+For a complete website or product journey, deliver all requested pages together in one file. Map the visitor's path first. When no page list is given, infer the smallest set of destinations that demonstrates the full idea. Keep single-page briefs on one page. Give each destination a distinct task, heading and section sequence. Show the real decision or action there. Avoid duplicating the landing hero.
+
+The root holds the first page. Set the root `lang` to the content language (for example `pl`) and `homeLabel` to its localized navigation label. Add sibling pages under the root `pages` array. Each has a stable unique `id`, a short navigation `name`, a `layout`, its own `sections` and optional `comments`. The renderer supplies page navigation. Avoid a duplicate menu. Keep the brand, preset and overrides at the root. Use unique section ids across pages. Check all pages, including keyboard navigation and narrow screens, before marking the site reviewed.
+
+For example, a studio can use the root for featured work and add this page to the array
+
+```json
+{"id":"visit","name":"Visit","layout":"classic","sections":[{"id":"visit-note","type":"text","props":{"title":"Studio visits","body":"Write to arrange a visit before travelling."}}]}
+```
+
+For an open redesign, act as art director. Identify what obstructs the primary task and fix it directly. Recompose the first viewport, hierarchy, section types and order where useful. Choose the site style for typography, shapes and motion. Choose a palette separately and set `overrides.bg`, `ink` and `accent` as six-digit hex colors. Compare before and after. If only colors or wording changed, revisit the structure. Respect explicit constraints, preserve facts, comment targets and ids of retained sections. For a selected element, a comment or a copy-only request, keep changes local.
+
 ## Format
 
 ```json
@@ -27,7 +41,7 @@ A design is a JSON file, usually `designs/<name>.design.json`. The Designer rend
 - `brand`: the one name and logo of the product, company or person, shown in the navigation, footer, browser and terminal chrome, page title and favicon. `logo` is an image path or URL; empty means a monogram of the initials in the style's accent colour. `show`: `both`, `logo` (mark only, for logos that contain the name) or `name`. Write `{brand}` in any text instead of repeating the name, so a rename updates the whole page. Leave `brand` empty in `nav` and `footer` sections so they follow the page brand. For personal pages the brand is the person's name.
 - `layout`: how the page is built, for example `classic`, `sidebar`, `bento`, `slides`, `newspaper`, `docs`, `link-in-bio`, `desktop`, `terminal`. Missing means `classic`.
 - `preset`: the style (colours, fonts, shapes, effects), for example `browser-default`, `swiss`, `editorial`, `saas-clean`, `neo-brutal`, `glass-aurora`.
-- **CATALOG.md** in this folder lists all 42 layouts and 97 styles with level, tone, use and mood. Read it before choosing. Any layout works with any style.
+- **CATALOG.md** in this folder lists all 67 layouts and 97 styles with level, tone, use and mood. Read it before choosing. Any layout works with any style.
 - `overrides` are optional; leave a value empty to use the style. `density`: `compact`, `regular`, `airy`.
 - Keep every existing `id`. New sections get a short random id (7 lowercase letters/digits).
 - Leading `banner` and `nav` sections and a trailing `footer` form the page frame (for example the sidebar in `sidebar` and `dashboard`); keep them first and last.

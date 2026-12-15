@@ -2,17 +2,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { marked } from 'marked';
+import { projectImageUrl } from '../lib/projectImage.js';
 import DOMPurify from 'dompurify';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 
 marked.setOptions({ gfm: true, breaks: false });
 
-export function Markdown({ text, className = '' }) {
+export function Markdown({ text, className = '', project }) {
   const html = useMemo(() => {
     const src = String(text || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => `**${b || a}**`);
-    return DOMPurify.sanitize(marked.parse(src));
-  }, [text]);
+    const options = project && {
+      walkTokens(token) {
+        if (token.type === 'image') token.href = projectImageUrl(token.href, project);
+      },
+    };
+    return DOMPurify.sanitize(marked.parse(src, options));
+  }, [text, project?.id, project?.dir]);
   return <div className={`md ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

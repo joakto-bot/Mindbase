@@ -229,8 +229,8 @@ export default function NewProject({ onClose, onCreated, clone = false, initialD
       </div>
       <div className="grid-3">
         <label className="row">
-          <Switch checked={f.planWithClaude} onChange={set('planWithClaude')} label="Refine the plan with Claude" />
-          <span>Refine the plan with Claude right away (Plan mode)</span>
+          <Switch checked={f.planWithClaude} onChange={set('planWithClaude')} label="Refine the plan with AI" />
+          <span>Refine the plan with AI right away (Plan mode)</span>
         </label>
         <label className="row">
           <Switch checked={f.git} onChange={set('git')} label="Git repository" />

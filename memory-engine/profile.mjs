@@ -11,7 +11,7 @@ const MAX_CHARS = 6000;
 
 const TEMPLATE = `# User profile
 
-Facts Claude learned about you across all chats. Edit freely: Claude reads this at the start of every chat.
+Facts AI learned about you across all chats. Edit freely: AI reads this at the start of every chat.
 
 ${SECTIONS.map((s) => `## ${s}\n`).join('\n')}`;
 

@@ -78,10 +78,20 @@ export function savePastedImage(p, { data, ext }) {
   const buf = Buffer.from(String(data || ''), 'base64');
   if (!buf.length) throw httpError(400, 'Empty image');
   if (buf.length > 15 * 1024 * 1024) throw httpError(413, 'Image is too large (15 MB max)');
+  return savePaste(p, buf, e);
+}
+
+export function savePastedText(p, { text }) {
+  if (typeof text !== 'string' || !text.length) throw httpError(400, 'Empty text');
+  if (Buffer.byteLength(text) > MAX_TEXT) throw httpError(413, 'Text exceeds 8 MB');
+  return savePaste(p, text, 'txt');
+}
+
+function savePaste(p, buf, e) {
   const rel = `.mindbase/pasted/${new Date().toISOString().replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 6)}.${e}`;
   const abs = safePath(p, rel);
   mkdirSync(dirname(abs), { recursive: true });
-  writeFileSync(abs, buf);
+  writeFileSync(abs, buf, { flag: "wx" });
   return { path: rel };
 }
 

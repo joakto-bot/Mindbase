@@ -668,9 +668,28 @@
   function theme(doc) {
     const p = PRESETS[doc && doc.preset] || PRESETS[DEFAULT_STYLE] || Object.values(PRESETS)[0];
     const o = (doc && doc.overrides) || {};
+    const colors = { ...p.colors };
+    for (const key of ['bg', 'ink', 'accent']) {
+      if (/^#[0-9a-f]{6}$/i.test(o[key])) colors[key] = o[key];
+    }
+    if (o.bg && o.ink) {
+      // Derive secondary surfaces from the chosen palette, including when switching tone.
+      const blend = amount => '#' + [1, 3, 5].map(i => {
+        const channel = hex => parseInt(hex.slice(i, i + 2), 16);
+        return Math.round(channel(colors.bg) * (1 - amount) + channel(colors.ink) * amount).toString(16).padStart(2, '0');
+      }).join('');
+      colors.surface = blend(0.055);
+      colors.line = blend(0.2);
+      colors.muted = blend(0.72);
+    }
+    if (o.bg && o.ink && o.accent) {
+      colors.accent2 = colors.accent;
+      colors.accentInk = luminance(colors.accent) > 0.179 ? '#000000' : '#ffffff';
+    }
     return {
       ...p,
-      colors: { ...p.colors, ...(o.accent ? { accent: o.accent } : {}), ...(o.bg ? { bg: o.bg } : {}), ...(o.ink ? { ink: o.ink } : {}) },
+      dark: luminance(colors.bg) < 0.2,
+      colors,
       radius: o.radius != null && o.radius !== '' ? Number(o.radius) : p.radius,
       density: o.density || p.fx.density || 'regular',
     };

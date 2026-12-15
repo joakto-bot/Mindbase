@@ -197,7 +197,70 @@
   // standalone HTML whose project images resolve relative to where the file is written
   function exportHtml(doc, outPath, designPath) {
     const dir = String(outPath).split('/').slice(0, -1).join('/');
-    return R.page(doc, { source: designPath, img: (src) => (/^(https?:|data:)/i.test(src) ? src : relFrom(dir, src.replace(/^\.?\//, ''))) });
+    const opts = { source: designPath, lang: doc.lang, img: (src) => (/^(https?:|data:)/i.test(src) ? src : relFrom(dir, src.replace(/^\.?\//, ''))) };
+    if (!Array.isArray(doc.pages) || !doc.pages.length) return R.page(doc, opts);
+
+    const frames = new Set([R.layoutOf(doc).frame]);
+    const styles = [];
+    const links = [];
+    const sectionIds = new Set();
+    const panels = [doc, ...doc.pages].map((page, i) => {
+      const id = i ? `page-${i}-${slug(page.id || page.name)}` : 'home';
+      const label = i ? page.name || `Page ${i + 1}` : doc.homeLabel || 'Home';
+      links.push(`<a href="#${id}"${i ? '' : ' aria-current="page"'}>${R.esc(label)}</a>`);
+      // The renderer also interpolates section IDs into CTA hrefs. Use safe,
+      // unique IDs even when pages duplicate sections from another layout.
+      const sections = (page.sections || []).map((s, j) => {
+        let sid = String(s.id ?? '');
+        if (!/^[\w-]+$/.test(sid) || sectionIds.has(sid)) sid = `${id}-${j}`;
+        while (sectionIds.has(sid)) sid += '-';
+        sectionIds.add(sid);
+        return { ...s, id: sid };
+      });
+      const view = { ...doc, layout: page.layout || doc.layout, sections };
+      const frame = R.layoutOf(view).frame;
+      if (!frames.has(frame)) {
+        frames.add(frame);
+        styles.push(R.css(view));
+      }
+      const body = R.html(view, { img: opts.img }).replaceAll('href="#"', `href="#${id}"`);
+      return `<main id="${id}" tabindex="-1" aria-label="${R.esc(label)}"${i ? ' hidden' : ''}>${body}</main>`;
+    });
+    const shell = R.page({ ...doc, sections: [] }, opts);
+    return shell.slice(0, shell.indexOf('</style>')) + styles.join('\n') + `
+html{scroll-snap-type:none}
+html:has(main:not([hidden]) .F-slides){scroll-snap-type:y proximity}
+#pages{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:8px;min-height:0;border-bottom:1px solid var(--line)}
+#pages a{padding:10px 16px;overflow-wrap:anywhere;text-decoration:none}
+#pages a:is(:hover,[aria-current]){text-decoration:underline;text-underline-offset:5px}
+</style>
+</head>
+<body>
+<nav class="mbp" id="pages" aria-label="Pages">${links.join('')}</nav>
+${panels.join('\n')}
+<script>
+const pages = document.querySelectorAll('body > main');
+const links = document.querySelectorAll('#pages a');
+function navigate() {
+  const target = document.getElementById(location.hash.slice(1));
+  const active = target?.closest('body > main') || pages[0];
+  pages.forEach((page, i) => {
+    page.hidden = page !== active;
+    if (page === active) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  });
+  if (target && active.contains(target)) {
+    target.focus({preventScroll:true});
+    if (target === active) window.scrollTo({top:0, behavior:'instant'});
+    else target.scrollIntoView();
+  }
+}
+window.addEventListener('hashchange', navigate);
+navigate();
+</script>
+</body>
+</html>
+`;
   }
 
   // ---------- "make it ideal": the steps from a draft to a page that does not look AI-made ----------
@@ -206,13 +269,13 @@
   // A step: { id, label, state: done | warn | todo | off, detail }
   const CONTENT_RULES = new Set(['sample-brand', 'sample-copy', 'lorem', 'cliche', 'duplicate', 'round-number', 'emoji', 'empty-hero-image', 'empty-images', 'generic-button']);
   function steps(doc, ctx = {}) {
-    const f = ctx.findings || (window.DesignerReview ? window.DesignerReview.check(doc) : []);
+    const f = ctx.findings || (window.DesignerReview ? window.DesignerReview.checkSite(doc) : []);
     const t = R.theme(doc);
     const ov = doc.overrides || {};
     const count = (list, s) => list.filter((x) => x.severity === s).length;
     const content = f.filter((x) => CONTENT_RULES.has(x.rule));
     const rest = f.filter((x) => !CONTENT_RULES.has(x.rule));
-    const open = (doc.comments || []).filter((c) => c.status !== 'resolved').length;
+    const open = [doc, ...(doc.pages || [])].flatMap(p => p.comments || []).filter((c) => c.status !== 'resolved').length;
     const md = ctx.designMd;
     const fromThis = md && md.includes(MARK) && ctx.designPath && md.includes(ctx.designPath);
     const browser = doc.reviewed && doc.reviewed.browser;
@@ -261,12 +324,12 @@
   const where = (x) => (!x.section ? 'the whole page' : x.section === '__brand' ? `the page brand (brand.${x.path || 'name'})` : `section "${x.section}"${x.path ? `, prop "${x.path}"` : ''}`);
   const findingList = (f) => f.map((x) => `- [${x.severity}] ${where(x)}: ${x.message}`).join('\n');
   function prompt(kind, { doc, designPath, findings, uiQuality } = {}) {
-    const f = findings || (window.DesignerReview ? window.DesignerReview.check(doc) : []);
+    const f = findings || (window.DesignerReview ? window.DesignerReview.checkSite(doc) : []);
     const out = exportPathOf(doc, designPath);
     const file = `the Mindbase Designer file ${designPath}`;
     const exportCmd = `node <the designer skill's folder>/export.mjs ${designPath}`;
     const shotLoop = `Export the page with \`${exportCmd}\` (it writes ${out}), then call ui_screenshot with target "${out}" and widths [390, 768, 1280]. Look at the images and the audit; fix the single worst problem in the design file (never edit the exported HTML, it is generated), export again and take new screenshots. Up to three rounds. Then set "reviewed": { "browser": "<today's date, YYYY-MM-DD>" } in the design file.`;
-    const rules = 'Use the designer skill (format, catalogue and its "Avoid the AI look" list). Keep every section id and the "comments" array.';
+    const rules = 'Use the designer skill (format, catalogue and its "Avoid the AI look" list). Keep ids for retained sections and all pinned targets and the "comments" array.';
     if (kind === 'content')
       return `Write the real content for ${file}. Read PROJECT.md and search the memory first: what it is, for whom, names, places, prices, hours, real numbers. Replace every sample text and the sample brand; cut sections that have nothing real to say instead of filling them. ${rules}${f.length ? `\nThe Design check currently reports:\n${findingList(f.filter((x) => CONTENT_RULES.has(x.rule)))}` : ''}`;
     if (kind === 'check')
@@ -277,7 +340,7 @@
     // everything, in order
     return `Make ${file} ready to publish, in this order:
 1. Content: read PROJECT.md and search the memory; replace every sample text and the sample brand with real, specific content; cut sections with nothing real to say.
-2. Look: keep the current layout and style${R.theme(doc).ai ? ` (it is marked as an AI look: ${R.theme(doc).ai} Tell me and suggest two alternatives, but do not switch without asking)` : ''}.
+2. Rework every page where needed. Choose a stronger layout, section order and site style, then choose the palette independently. Preserve brand constraints, facts and comments. Apply meaningful structural improvements directly.
 3. Design check: fix every "fix", verify every "check", and change each "idea" or say why it is deliberate:
 ${findingList(f) || '(nothing reported now)'}
 4. ${uiQuality ? shotLoop : `Export the page with \`${exportCmd}\` so I can preview it (screenshots need the UI Quality extension, which is off in this project).`}

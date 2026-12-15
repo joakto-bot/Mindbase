@@ -146,7 +146,7 @@ function lines(s) {
 
 function planTemplate({ name, mainGoal, goals, tasks, context }) {
   const goalLines = lines(goals).map((g) => `- [ ] ${g}`).join('\n') || '- [ ] First goal';
-  const taskLines = lines(tasks).map((t) => `- [ ] ${t}`).join('\n') || '- [ ] Agree on the scope and plan with Claude';
+  const taskLines = lines(tasks).map((t) => `- [ ] ${t}`).join('\n') || '- [ ] Agree on the scope and plan with AI';
   return `---
 name: ${name}
 created: ${today()}

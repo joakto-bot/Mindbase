@@ -1,6 +1,6 @@
 # What Mindbase took from other agent systems
 
-Mindbase is a desktop workbench on top of Claude Code. This note compares it with two popular open-source
+Mindbase is a desktop workbench on top of AI. This note compares it with two popular open-source
 "personal agent" systems, lists what they do that pays off most, and records what Mindbase adopted and how.
 
 Systems reviewed (December 2026):
@@ -46,11 +46,11 @@ had typed notes in `memory/` with an SQLite index. What was missing, compared wi
   ranking and the vector ranking with reciprocal rank fusion; vector-only hits must pass a similarity floor, so
   unrelated notes do not leak in.
 - **Search over past conversations** (Hermes' session search). Every chat transcript is indexed incrementally in
-  FTS5; Claude calls `session_search` when you refer to an earlier conversation.
+  FTS5; AI calls `session_search` when you refer to an earlier conversation.
 - **A user model** (Hermes' USER.md). Facts about you (preferences, role, tools, goals) live in
-  `~/.mindbase/USER.md`, are injected into every chat and Quick Chat, and Claude adds to them with
+  `~/.mindbase/USER.md`, are injected into every chat and Quick Chat, and AI adds to them with
   `user_profile_update`. You can edit the file in Settings → AI.
-- **Automatic capture** (Mem0's extraction step). When a turn ends and Claude saved nothing itself, Haiku reads
+- **Automatic capture** (Mem0's extraction step). When a turn ends and AI saved nothing itself, Haiku reads
   the exchange, sees the most related existing notes, and returns at most three notes and three user facts. It
   supersedes outdated notes instead of duplicating them. Notes are marked `source: auto`.
 
@@ -86,7 +86,7 @@ OpenClaw's heartbeat and both systems' cron are what turn a chat tool into an as
 
 - **Schedules**: a prompt that runs every N minutes, daily at a time on chosen weekdays, or on a cron expression,
   in a project or Quick Chat, with a permission level for unattended runs.
-- **Heartbeat**: every N minutes inside active hours Claude reads `HEARTBEAT.md` and acts only on what is due;
+- **Heartbeat**: every N minutes inside active hours AI reads `HEARTBEAT.md` and acts only on what is due;
   `HEARTBEAT_OK` means nothing to report, so you are not disturbed.
 - **Background mode**: closing the window keeps Mindbase in the tray; it can start hidden with Windows.
   Notifications open the chat the run happened in. An unattended run that stops for a permission notifies you.
@@ -96,13 +96,13 @@ OpenClaw's heartbeat and both systems' cron are what turn a chat tool into an as
 Both systems' gateways are their most-used feature. Mindbase's gateway uses your own Telegram or Discord bot
 (tokens stay in `~/.mindbase/gateway.json`). Only allowlisted user IDs are served; strangers get their ID and the
 attempt appears in Automations with an Allow button (OpenClaw's pairing). Commands: `/projects`, `/use`, `/new`,
-`/status`, `/stop`, and `/allow` / `/deny` to answer Claude's permission questions.
+`/status`, `/stop`, and `/allow` / `/deny` to answer AI's permission questions.
 
 ## What we did not adopt, and why
 
 - **Many chat platforms** (WhatsApp, Signal, iMessage, Slack): each needs a bridge or business account. Telegram
   and Discord cover most users with an official free bot API.
-- **Running other models as the agent**: Mindbase stays on Claude Code; other models are available as providers.
+- **Running other models as the agent**: Mindbase stays on AI; other models are available as providers.
 - **A public skill registry**: the scanner plus Git import gives the benefit without the supply-chain risk of an
   open upload registry.
 - **Profiles (several agent personas)**: Mindbase's projects already separate memory, skills and plugins.

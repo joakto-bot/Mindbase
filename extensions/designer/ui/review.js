@@ -1,6 +1,6 @@
 // Designer design check: deterministic rules that catch what makes a page look AI-made or unfinished. Loaded after
 // render.js. check(doc) returns findings that point at a section and a prop path, like comments do, so the editor can
-// pin a finding to its element and hand it to Claude.
+// pin a finding to its element and hand it to AI.
 //
 // A finding: { key, rule, severity, section, path, message }
 //   severity  fix (clearly wrong) · check (verify it is true) · idea (a common AI look, fine if deliberate)
@@ -226,5 +226,14 @@
     return out.sort((a, b) => order[a.severity] - order[b.severity] || pos(a.section) - pos(b.section));
   }
 
-  window.DesignerReview = { check, SEVERITY, CLICHES };
+  function checkSite(doc) {
+    if (!Array.isArray(doc.pages) || !doc.pages.length) return check(doc);
+    return [doc, ...doc.pages].map((page, i) => {
+      const label = i ? page.name : doc.homeLabel || 'Home';
+      const view = { ...doc, sections: page.sections, layout: page.layout || doc.layout };
+      return check(view).map(f => ({ ...f, key: i + '|' + f.key, message: label + ' · ' + f.message }));
+    }).flat();
+  }
+
+  window.DesignerReview = { checkSite, check, SEVERITY, CLICHES };
 })();

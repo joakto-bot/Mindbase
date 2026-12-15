@@ -23,12 +23,12 @@ const readJsonSafe = (f) => {
 // kind -> definition. `cli` is the command, `npm` the package that installs it.
 export const ACCOUNTS = {
   subscription: {
-    app: 'Claude Code',
+    app: 'AI',
     vendor: 'Anthropic',
-    plan: 'Claude Pro or Max',
+    plan: 'Pro or Max',
     cli: 'claude',
     npm: '@anthropic-ai/claude-code',
-    login: { cmd: 'claude auth login --claudeai', hint: 'A browser window opens. Sign in to claude.ai.' },
+    login: { cmd: 'claude auth login --claudeai', hint: 'A browser window opens. Sign in to your account.' },
     logout: { run: ['auth', 'logout'] },
     switchCmd: 'claude auth logout & claude auth login --claudeai',
   },
@@ -193,7 +193,7 @@ async function signedIn(kind, configDir) {
       }
       if (!j) return { signedIn: null };
       const plan = j.subscriptionType || j.planTier || '';
-      return { signedIn: !!j.loggedIn, who: j.email || j.orgName || '', plan: plan ? `Claude ${plan[0].toUpperCase()}${plan.slice(1)}` : j.authMethod === 'console' ? 'Anthropic Console (API billing)' : '' };
+      return { signedIn: !!j.loggedIn, who: j.email || j.orgName || '', plan: plan ? `AI ${plan[0].toUpperCase()}${plan.slice(1)}` : j.authMethod === 'console' ? 'Anthropic Console (API billing)' : '' };
     }
     case 'codex': {
       const r = await runCli('codex', ['login', 'status'], { env });

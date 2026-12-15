@@ -118,7 +118,7 @@ export default function MemorySideView() {
           </div>
         </Section>
         {claudeNotes.length > 0 && (
-          <Section id="mem-claude" title={`Claude Code auto-memory (${claudeNotes.length})`} defaultOpen={false}>
+          <Section id="mem-claude" title={`AI auto-memory (${claudeNotes.length})`} defaultOpen={false}>
             <div className="tree">
               {claudeNotes.map((n) => (
                 <div key={n.id} className="trow" style={{ paddingLeft: 20 }} onClick={() => openNote(n)}>

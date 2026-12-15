@@ -1,4 +1,4 @@
-// Extensions side view: Mindbase extensions (UI and chat modes) and, for the open project, which Claude Code
+// Extensions side view: Mindbase extensions (UI and chat modes) and, for the open project, which AI
 // plugins and skills load into its sessions. Hover any item for a plain-language explanation and its token cost.
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
@@ -85,7 +85,7 @@ export default function ExtensionsView() {
         {p && (
           <div className="view-empty" style={{ padding: '0 20px 8px', gap: 4 }}>
             <span className="small-text">
-              Fixed cost of this project's Claude sessions: <b style={{ color: 'var(--wb-fg)' }}>≈{tokens} tokens</b>. Changes apply from the next message.
+              Fixed cost of this project's AI sessions: <b style={{ color: 'var(--wb-fg)' }}>≈{tokens} tokens</b>. Changes apply from the next message.
             </span>
           </div>
         )}
@@ -130,7 +130,7 @@ export default function ExtensionsView() {
         </Section>
         {p ? (
           <>
-            <Section id="ext-plugins" title={`Claude Code Plugins (${installed.length})`}>
+            <Section id="ext-plugins" title={`AI Plugins (${installed.length})`}>
               {plugins === null && <div className="view-empty">Loading…</div>}
               {installed.map((x) => (
                 <Hint key={x.id} item={{ key: x.id, kind: 'plugin', name: x.name, description: x.description, details: x.details }}>
@@ -171,7 +171,7 @@ export default function ExtensionsView() {
                   <div className="list-row">
                     <span className="t">
                       <b style={{ fontWeight: 600 }}>{s.name}</b>
-                      <span className="chip outline" title="Global skills load in every Claude session, also outside Mindbase">
+                      <span className="chip outline" title="Global skills load in every AI session, also outside Mindbase">
                         always on
                       </span>
                     </span>
@@ -182,7 +182,7 @@ export default function ExtensionsView() {
             </Section>
           </>
         ) : (
-          <div className="view-empty">Open a project to choose which Claude Code plugins and skills it uses.</div>
+          <div className="view-empty">Open a project to choose which AI plugins and skills it uses.</div>
         )}
         {available.length > 0 && (
           <Section id="ext-available" title={`Available in Marketplaces (${available.length})`}>

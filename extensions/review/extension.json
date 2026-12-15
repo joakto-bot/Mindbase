@@ -19,7 +19,7 @@
       "id": "review",
       "label": "Review",
       "icon": "eye",
-      "description": "Claude reviews the code like a senior reviewer and records the findings in the memory.",
+      "description": "AI reviews the code like a senior reviewer and records the findings in the memory.",
       "fields": [
         { "id": "scope", "label": "Scope", "type": "select", "options": ["changes since the last commit", "the whole project", "files named in the message"], "default": "changes since the last commit" },
         { "id": "level", "label": "Strictness", "type": "select", "options": ["bugs only", "bugs and readability", "everything"], "default": "bugs and readability" }

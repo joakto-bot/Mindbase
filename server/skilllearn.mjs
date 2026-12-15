@@ -41,7 +41,7 @@ function learnedSkills() {
 }
 
 function prompt({ userText, assistantText, steps, existing, projectName }) {
-  return `You curate a library of reusable skills for a coding agent (Claude Code). A skill is a SKILL.md file: a short procedure the agent loads when a similar task comes up again.
+  return `You curate a library of reusable skills for a coding agent (AI). A skill is a SKILL.md file: a short procedure the agent loads when a similar task comes up again.
 
 A task just finished${projectName ? ` in the project "${projectName}"` : ''}. It took ${steps.length} tool steps.
 

@@ -127,7 +127,7 @@ export default function Welcome({ onNewProject }) {
             <button className="walk-card" onClick={() => wb.focusChat()}>
               <I name="sparkle" />
               <b>Chat with your AI</b>
-              <span>The chat on the right runs the AI you signed in to: Claude, ChatGPT, Gemini, GitHub Copilot, Qwen or an API provider. Plan mode, loops toward a goal and deep research are one click away under the message box. Auto picks the model for each message; Multi splits a task into parallel agents.</span>
+              <span>The chat on the right uses your selected AI model. Plan mode, loops toward a goal and deep research are one click away under the message box. Auto picks the model for each message; Multi splits a task into parallel agents.</span>
             </button>
             <button className="walk-card" onClick={go(() => wb.runCommand('project.openPlan'))}>
               <I name="checklist" />

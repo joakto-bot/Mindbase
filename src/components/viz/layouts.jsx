@@ -18,7 +18,7 @@ export const LAYOUTS = [
   { id: 'fresh', group: 'Time', label: 'Freshness', icon: 'watch', desc: 'How old each note is, and which old notes to review first.' },
   { id: 'cards', group: 'Lists', label: 'Cards', icon: 'preview', desc: 'Read the notes, one column per branch.' },
   { id: 'table', group: 'Lists', label: 'Table', icon: 'table', desc: 'Every note in a sortable table.' },
-  { id: 'search', group: 'Tools', label: 'Search', icon: 'search', desc: 'Search the memory the way Claude does, with the ranking explained.' },
+  { id: 'search', group: 'Tools', label: 'Search', icon: 'search', desc: 'Search the memory the way AI does, with the ranking explained.' },
   { id: 'schema', group: 'Tools', label: 'Schema', icon: 'symbol-structure', desc: 'Spaces, types, tags, relations and the brief budget.' },
 ];
 export const GROUP_ORDER = ['Maps', 'Networks', '3D', 'Time', 'Lists', 'Tools'];

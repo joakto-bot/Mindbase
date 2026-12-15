@@ -109,7 +109,7 @@ export default function ProjectSettings({ project }) {
           </label>
         </div>
         <p className="muted small-text" style={{ margin: 0 }}>
-          “YOLO” approves every tool call on its own (commands, edits, browser, MCP); only questions Claude asks you still wait for an answer. Use it in projects where nothing important can break.
+          “YOLO” approves every tool call on its own (commands, edits, browser, MCP); only questions AI asks you still wait for an answer. Use it in projects where nothing important can break.
         </p>
       </section>
       <section className="panel pad-panel" style={{ display: 'grid', gap: 12 }} id="project-models">
@@ -146,7 +146,7 @@ export default function ProjectSettings({ project }) {
             }}
             label="Mindbase memory"
           />
-          <span>Mindbase memory (recommended): the memory_* tools and a memory brief at the start of every chat. Off: Claude keeps notes in memory/ as plain files.</span>
+          <span>Mindbase memory (recommended): the memory_* tools and a memory brief at the start of every chat. Off: AI keeps notes in memory/ as plain files.</span>
         </label>
         <label className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
           <Switch

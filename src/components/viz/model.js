@@ -1,7 +1,7 @@
 // Shared model for every memory layout. One memory space = one colour slot in every view, so a note keeps its colour
 // whether it is drawn as a mind-map branch, a graph node, a timeline lane, a bubble or a card.
 //   spaceSlots(nodes)  slot per space by age (the oldest space gets slot 1); the ninth space and later fold to "other"
-//   buildTree(...)     the branch tree: Goals (PROJECT.md), one branch per space, research reports, Claude memory
+//   buildTree(...)     the branch tree: Goals (PROJECT.md), one branch per space, research reports, AI memory
 //   branchIndex(tree)  memory node id -> its main branch, so flat views colour exactly like the map
 //   toneOf / colorOf   the colour of any memory node
 // Colours are CSS variables (--mem-1 … --mem-8 and neutrals in tokens.css), read through usePalette().
@@ -79,7 +79,7 @@ export function buildTree(data, plan, project, slots, pal) {
 
   const spaces = new Map();
   const research = { id: 'b:research', kind: 'branch', role: 'research', title: 'Research reports', icon: 'beaker', tone: 'research', children: [] };
-  const claude = { id: 'b:claude', kind: 'branch', role: 'claude', title: 'Claude memory', icon: 'sparkle', tone: 'claude', children: [] };
+  const claude = { id: 'b:claude', kind: 'branch', role: 'claude', title: 'AI memory', icon: 'sparkle', tone: 'claude', children: [] };
   const spaceBranch = (sp) => {
     if (!spaces.has(sp)) spaces.set(sp, { id: `space:${sp}`, kind: 'branch', role: 'space', space: sp, title: titleCase(sp), icon: SPACE_ICON[sp] || 'tag', tone: slots?.get(sp) || 'other', children: [] });
     return spaces.get(sp);

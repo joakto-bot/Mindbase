@@ -1,9 +1,9 @@
 {
   "id": "designer",
   "name": "Designer",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "bundled": true,
-  "description": "Design web pages visually: 42 layouts and 97 styles from bare HTML to glass and motion (styles AI tools default to are marked), a fast search that understands English and Polish, a section library, in-place editing, device previews, standalone HTML export, comments pinned to any element that Claude resolves in one go, a design check that flags what makes pages look AI-made and low-contrast text, three contrasting directions side by side, DESIGN.md export so every later build follows the same direction, a Make it ideal checklist in the side bar that takes a draft to a finished page (real content, own look, design check, browser screenshots, DESIGN.md, export), and the AI as copywriter and art director.",
+  "description": "Design a full site on one board with shared styling, independent colors and linked HTML export. Design web pages visually: 67 layouts and 97 styles from bare HTML to glass and motion (styles AI tools default to are marked), a fast search that understands English and Polish, a section library, in-place editing, device previews, standalone HTML export, comments pinned to any element that AI resolves in one go, a design check that flags what makes pages look AI-made and low-contrast text, three contrasting directions side by side, DESIGN.md export so every later build follows the same direction, a Make it ideal checklist in the side bar that takes a draft to a finished page (real content, own look, design check, browser screenshots, DESIGN.md, export), and the AI as copywriter and art director.",
   "author": "Mindbase",
   "icon": "symbol-color",
   "contributes": {
@@ -44,13 +44,13 @@
       "id": "design",
       "label": "Design",
       "icon": "symbol-color",
-      "description": "Claude designs a page as a .design.json file you can then edit visually in the Designer. Leave layout and style on auto to let Claude pick the best match.",
+      "description": "Design one page or a complete site in one editable file. AI can choose layouts, site style and colors independently.",
       "fields": [
         {
           "id": "page",
-          "label": "Page",
+          "label": "Page or site",
           "type": "text",
-          "placeholder": "e.g. landing page for a ceramics studio"
+          "placeholder": "Ceramics studio with a shop, workshops and contact page"
         },
         {
           "id": "layout",
@@ -130,7 +130,7 @@
         },
         {
           "id": "style",
-          "label": "Style",
+          "label": "Site style",
           "type": "select",
           "options": [
             "auto",
@@ -233,9 +233,15 @@
             "neon-noir"
           ],
           "default": "auto"
+        },
+        {
+          "id": "palette",
+          "type": "text",
+          "label": "Color palette",
+          "placeholder": "Auto, brand colors or hex values"
         }
       ],
-      "prompt": "Design {{page}}. Layout: {{layout}}. Style: {{style}}. {{text}}\nUse the designer skill: if the project has DESIGN.md, follow it. When layout or style is auto, pick the best match from CATALOG.md for this page (never a style marked AI look) and say why in one line. Write designs/<short-name>.design.json in its format; set brand.name to the product, company or person the page is for (use {brand} in text instead of repeating the name), with specific, credible copy for the project {{project.name}} (main goal: {{project.mainGoal}}). Before you finish, replace every sample text and go through the skill's “Avoid the AI look” list. Then tell me the path so I can open it in the Designer."
+      "prompt": "Design {{page}}. Layout: {{layout}}. Site style: {{style}}. Independent color palette (blank means auto): {{palette}}. {{text}}\nUse the designer skill: if the project has DESIGN.md, follow it. When layout or style is auto, pick the best match from CATALOG.md for this page (never a style marked AI look) and say why in one line. Write designs/<short-name>.design.json in its format; set brand.name to the product, company or person the page is for (use {brand} in text instead of repeating the name), with specific, credible copy for the project {{project.name}} (main goal: {{project.mainGoal}}). For a site or flow deliver every page together. Root sections hold the first page. Put additional pages in pages:[{id,name,layout,sections,comments}] with distinct content and shared brand, preset and overrides. Use overrides.bg, ink and accent for colors. For redesigns recompose the layout and hierarchy unless explicitly constrained. Before you finish, replace every sample text and go through the skill's “Avoid the AI look” list. Then tell me the path so I can open it in the Designer."
     }
   ],
   "skills": [

@@ -96,3 +96,15 @@ test('closing a view removes socket handlers and cancels pending reconnect', t =
   assert.equal(socket.onclose, null);
   assert.ok(socket.closed);
 });
+
+test('selection survives reload and clears only after successful send', async () => {
+  const get = storage();
+  const draft = createDraftStore(get)('p', 'one', 'aux');
+  const selection = { path: 'a.js', from: 1, to: 2, text: 'code' };
+  draft.select(selection);
+  assert.deepEqual(createDraftStore(get)('p', 'one', 'aux').read().selection, selection);
+  await assert.rejects(draft.send(async () => { throw Error('offline'); }));
+  assert.equal(draft.read().selection, selection);
+  await draft.send(async () => ({}));
+  assert.equal(draft.read().selection, undefined);
+});

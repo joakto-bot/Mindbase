@@ -9,6 +9,22 @@ const V = W.DesignerReview;
 const check = (doc) => JSON.parse(JSON.stringify(V.check(doc)));
 const rules = (doc) => check(doc).map((f) => f.rule);
 
+test('a complete palette works across site styles and reviews include additional pages', () => {
+  const doc = cleanDoc();
+  doc.overrides = { bg: '#10162a', ink: '#f0f3ff', accent: '#8ebaff' };
+  const theme = R.theme(doc);
+  assert.equal(theme.dark, true);
+  assert.equal(theme.colors.accentInk, '#000000');
+  doc.preset = 'japandi';
+  assert.deepEqual(R.theme(doc).colors, theme.colors);
+  assert.ok(!rules(doc).some(rule => rule.startsWith('contrast')));
+  doc.pages = [{ id: 'more', name: 'More', sections: [
+    { type: 'text', id: 'note', props: { body: 'Lorem ipsum dolor sit amet.' } },
+  ] }];
+  assert.ok(V.checkSite(doc).some(f => f.rule === 'lorem' && f.message.startsWith('More')));
+  assert.ok(!rules(doc).includes('lorem'));
+});
+
 // a page with real, specific copy: nothing should need fixing or checking
 function cleanDoc(style = 'swiss') {
   const doc = R.newDocument('Ziarno', style, 'classic', 'Ziarno');

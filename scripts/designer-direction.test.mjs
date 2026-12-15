@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { loadDesigner } from './designer-catalog.mjs';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +10,57 @@ import { join } from 'node:path';
 const W = loadDesigner(['catalog-styles.js', 'catalog-layouts.js', 'render.js', 'review.js', 'direction.js']);
 const R = W.DesignerRender;
 const D = W.DesignerDirection;
+
+test('empty pages preserve single-page HTML exactly', () => {
+  const doc = R.newDocument('Studio', 'swiss', 'classic');
+  doc.pages = [];
+  assert.equal(D.exportHtml(doc, 'index.html', 'studio.json'), R.page(doc, { source: 'studio.json' }));
+});
+
+test('multi-page export shares theme, escapes labels and routes section hashes', () => {
+  const doc = R.newDocument('Studio', 'swiss', 'classic', 'Studio');
+  doc.overrides = { accent: '#0047ff' };
+  const unsafe = '"><script>alert(1)</script>';
+  const hero = doc.sections.find(s => s.type === 'hero');
+  doc.pages = [{ id: unsafe, name: unsafe, layout: 'docs', preset: 'editorial', sections: [
+    { ...hero, props: { ...hero.props, image: 'assets/two.jpg' } },
+    { id: unsafe, type: 'cta', props: { title: 'Book now' } }
+  ] }];
+  const html = D.exportHtml(doc, 'site/index.html');
+  assert.match(html, /aria-current="page">Home<\/a>/);
+  assert.ok(html.includes('&lt;script&gt;') && !html.includes(unsafe));
+  assert.ok(html.includes('../assets/two.jpg') && html.includes('--accent:#0047ff'));
+  assert.equal(html.match(/class="mbp s-swiss /g).length, 2);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(ids.length, new Set(ids).size);
+  assert.ok(ids.includes('s-' + hero.id));
+  assert.ok(html.includes('.mbp .f-docs{display:grid') && html.includes('class="toc"'));
+  for (const [, hash] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(hash), hash);
+  const second = html.match(/<main id="([^"]+)"[^>]* hidden>/)[1];
+  const section = 's-' + second + '-1';
+  assert.ok(html.includes('href="#' + section + '"'));
+  const pages = [0, 1].map(() => ({ contains: () => true }));
+  const links = pages.map(() => ({
+    setAttribute(k, v) { this[k] = v; }, removeAttribute(k) { delete this[k]; }
+  }));
+  const location = { hash: '#' + section };
+  let change, scrolled;
+  const document = {
+    querySelectorAll: selector => selector === 'body > main' ? pages : links,
+    getElementById: id => id === section ? {
+      closest: () => pages[1], focus() {}, scrollIntoView() { scrolled = true; }
+    } : null
+  };
+  const window = { addEventListener(event, fn) { assert.equal(event, 'hashchange'); change = fn; } };
+  runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], { document, window, location });
+  assert.ok(scrolled && pages[0].hidden && !pages[1].hidden);
+  assert.equal(links[1]['aria-current'], 'page');
+  location.hash = '';
+  change();
+  assert.ok(!pages[0].hidden && pages[1].hidden);
+  assert.equal(links[1]['aria-current'], undefined);
+  assert.equal(links[0]['aria-current'], 'page');
+});
 
 test('three directions: distinct, contrasting, never the current style or an AI look', () => {
   for (const lid of Object.keys(R.LAYOUTS)) {

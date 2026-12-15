@@ -15,7 +15,7 @@ const SOURCES = {
   'skill-learning': 'Skill learning',
   explain: 'Plugin explanations',
 };
-const PROVIDERS = { subscription: 'Claude subscription', codex: 'ChatGPT (Codex)', gemini: 'Google Gemini', copilot: 'GitHub Copilot', qwen: 'Qwen Code', anthropic: 'Anthropic API key', openrouter: 'OpenRouter', ollama: 'Ollama', custom: 'Custom endpoint' };
+const PROVIDERS = { subscription: 'AI subscription', codex: 'ChatGPT (Codex)', gemini: 'Google Gemini', copilot: 'GitHub Copilot', qwen: 'Qwen Code', anthropic: 'Anthropic API key', openrouter: 'OpenRouter', ollama: 'Ollama', custom: 'Custom endpoint' };
 
 const total = (r) => r.in + r.cacheRead + r.cacheWrite + r.out;
 const fmtNum = (n) => {
@@ -46,7 +46,7 @@ export default function TokenUsage() {
   }, [days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: provs } = useProviders();
-  // limits per account (a second Claude account has its own); older data only has one set
+  // limits per account (a second AI account has its own); older data only has one set
   const perAccount = Object.entries(state.accountLimits || data?.accountLimits || {}).filter(([, e]) => e && (Object.keys(e.windows || {}).length || e.exhausted));
   const accountName = (id) => provs?.providers.find((p) => p.id === id)?.name || id;
   const limits = perAccount.length
@@ -84,14 +84,11 @@ export default function TokenUsage() {
         <b>What do the dollars mean?</b>{' '}
         {onlySubscription ? (
           <>
-            On the Claude subscription you are <b>not charged per token</b>. Your monthly plan price is all you pay. The dollar figures show what the
-            same work would cost at Anthropic API list prices. Use them to compare chats and features, not as a bill. What actually limits you on a
-            subscription are the usage windows below (the 5-hour and weekly limits).
+            Dollar amounts estimate equivalent API costs. Check the usage windows below for your subscription limits.
           </>
         ) : (
           <>
-            Turns that ran on an Anthropic API key or a paid provider are billed by that provider at about these prices. Turns on the Claude
-            subscription are not charged per token: for them the dollars are only a usage gauge at API list prices.
+            Dollar amounts are estimates. Actual charges depend on your provider and plan.
           </>
         )}
       </div>
@@ -127,7 +124,7 @@ export default function TokenUsage() {
           <div className="usage-tiles">
             <Tile label="Tokens processed" value={fmtNum(total(t))} sub={`${t.turns} turns`} />
             <Tile label="Input" value={fmtNum(input)} sub={`${input ? Math.round((t.cacheRead / input) * 100) : 0}% read from cache`} />
-            <Tile label="Output" value={fmtNum(t.out)} sub="written by Claude" />
+            <Tile label="Output" value={fmtNum(t.out)} sub="written by AI" />
             <Tile label="API-price value" value={fmtUsd(t.cost)} sub={onlySubscription ? 'not billed on a subscription' : 'see the note above'} />
           </div>
 

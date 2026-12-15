@@ -85,13 +85,13 @@ function setConv(id, patch) {
   return st[id];
 }
 
-const HELP = `Mindbase gateway. Write a message to talk to Claude.
+const HELP = `Mindbase gateway. Write a message to talk to AI.
 /projects – list projects
 /use <name> – work in a project (or /use quick for Quick Chat)
 /new – start a new chat
 /status – what is running
 /stop – stop the current reply
-/allow, /deny – answer Claude's permission question`;
+/allow, /deny – answer AI's permission question`;
 
 function findProject(q) {
   const n = String(q || '').trim().toLowerCase();
@@ -155,7 +155,7 @@ async function onMessage(convId, text, reply) {
     sessions.renameSession(conv.projectId, meta.key, `📱 ${t.replace(/\s+/g, ' ').slice(0, 60)}`);
     setConv(convId, { key: meta.key });
   }
-  sessions.onceResult(meta.key, (answer, ev) => reply(ev?.is_error ? `Claude stopped with an error.${answer ? `\n${answer}` : ''}` : String(answer || '(no text reply)').trim()));
+  sessions.onceResult(meta.key, (answer, ev) => reply(ev?.is_error ? `AI stopped with an error.${answer ? `\n${answer}` : ''}` : String(answer || '(no text reply)').trim()));
 }
 
 // Relay permission questions of gateway chats to the phone.
@@ -165,7 +165,7 @@ sessions.onPermission(({ key, req }) => {
   if (!convId) return;
   const detail = req.input?.command || req.input?.file_path || req.input?.url || req.description || '';
   const send = convId.startsWith('tg:') ? running.telegram?.send : running.discord?.send;
-  send?.(convId, `Claude wants to use ${req.display}${detail ? `:\n${String(detail).slice(0, 500)}` : ''}\n\nReply /allow or /deny.`);
+  send?.(convId, `AI wants to use ${req.display}${detail ? `:\n${String(detail).slice(0, 500)}` : ''}\n\nReply /allow or /deny.`);
 });
 
 function chunks(text, n) {

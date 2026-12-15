@@ -408,6 +408,19 @@ body.sash-dragging iframe {
 .tree:hover .indent-guide {
   background: rgba(88, 88, 88, 0.4);
 }
+.chat-agents {
+  margin-left: 16px;
+  border-left: 1px solid var(--wb-border);
+}
+.chat-agents > summary {
+  padding: 3px 8px;
+  color: var(--wb-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chat-agents > summary:hover {
+  background: var(--wb-hover);
+}
 .list-row {
   display: grid;
   gap: 2px;

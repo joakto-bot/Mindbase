@@ -48,7 +48,7 @@ export default function Cards({ data, tree, onSelect, selectedId, colorOf, branc
                     {n.type}
                     {n.status && n.status !== 'active' && n.group !== 'plan' && <em>{n.status}</em>}
                     {n.pinned && <I name="pinned" title="Pinned: always in the brief" />}
-                    {n.private && <I name="eye-closed" title="Private: hidden from Claude" />}
+                    {n.private && <I name="eye-closed" title="Private: hidden from AI" />}
                   </span>
                   <b>{n.title}</b>
                   {n.excerpt && <span className="mcard-x">{n.excerpt}</span>}
