@@ -75,13 +75,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 
 ## Tasks
 - [x] Expand AI plugins and test and improve Designer
-- [~] Port Mindbase and the editor to Rust in ../mindbase-rust
-  - [x] Build standalone document engine and desktop editor prototype
-  - [x] Add project search, syntax highlighting, Git diff viewer and PowerShell panel to the standalone editor
-  - [x] Test Rust process management and search with the existing VSCodium workbench
-  - [x] Extract ../rust-editor and launch the native Mindbase desktop using its embedded UI
-  - [ ] Port remaining editor and workbench features including extension support
-  - [ ] Migrate Mindbase services and views and verify feature parity
+- [x] Retire the experimental Rust desktop and verify standard Mindbase
 - [x] Find relevant project files locally across Mindbase chat engines
 - [x] Batch native project file reads in Codex and prefer direct edits across chat engines
 - [x] Manage AI plugins, skills and extensions from the VSCodium activity bar
@@ -115,6 +109,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-15: Removed the Rust experiment and verified standard VSCodium startup, chat and file opening.
 - 2026-12-15: Split out Rust Editor and tested the native Mindbase window, project file saves and connection to local chat.
 - 2026-12-15: Installed eight optional AI plugins locally and fixed narrow Designer page navigation and comparison previews. Verified in Electron at 360 and 1300 px.
 - 2026-12-15: Compared standard and Rust desktop startup, memory and search on Windows. Results in research/rust-performance-2026-12-15.md.

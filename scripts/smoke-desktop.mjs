@@ -29,25 +29,10 @@ app.on('browser-window-created', (_, win) => {
     if (details.level === 'error' || /mindbase/i.test(details.message)) console.error(details.message.slice(0,350));
   });
   let project, opening = false, busy = false, pickerOpened = false, menuChecked = false, chatsChecked = false;
-  let rustSearch = process.env.MINDBASE_RUST === '1' ? 'start' : 'off';
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      if (rustSearch === 'pending') {
-        const found = await contents.executeJavaScript(`(() => {
-          const row = [...document.querySelectorAll('.quick-input-widget .monaco-list-row')].find(el => el.innerText.includes('native-check.txt:1'));
-          if (!row) return false;
-          row.click();
-          return true;
-        })()`);
-        if (found) {
-          console.log('Selected Rust workspace search match');
-          rustSearch = 'selected';
-          opening = true;
-        }
-        return;
-      }
       if (opening && await contents.executeJavaScript('[...document.querySelectorAll(".monaco-editor .view-line")].some(t => t.textContent.replace(/\\s/g," ").includes("Native editor smoke test"))')) {
         clearInterval(timer);
         console.log('Project and native file opened');
@@ -194,11 +179,6 @@ app.on('browser-window-created', (_, win) => {
             return false;
           })()`);
           if (!library) continue;
-          if (rustSearch === 'start') {
-            rustSearch = 'pending';
-            await frame.executeJavaScript('window.mbDesktop.native({type:"rustSearch",query:"editor smoke test"})');
-            continue;
-          }
           console.log('Verified native AI Plugins sidebar with project controls. Opening file from the project panel');
           opening = true;
           await frame.executeJavaScript('window.mbDesktop.native({type:"file",path:"native-check.txt"})');

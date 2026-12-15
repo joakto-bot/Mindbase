@@ -4,32 +4,6 @@ const { commands, window, workspace, Uri } = vscode;
 exports.activate = context => {
   const origin = process.env.MINDBASE_WORKBENCH_URL;
   if (!origin) return;
-  const host = process.env.MINDBASE_SEARCH_HOST;
-  if (host) commands.executeCommand('setContext', 'mindbase.rustActive', true);
-  async function searchProject(input) {
-    if (!host) return;
-    const run = require('node:util').promisify(require('node:child_process').execFile);
-    const root = workspace.workspaceFolders?.[0]?.uri;
-    if (!root) return window.showInformationMessage('Open a folder first.');
-    const query = typeof input === 'string' ? input : await window.showInputBox({ prompt: 'Find exact text in project files' });
-    if (!query) return;
-    try {
-      const { stdout } = await run(host, ['search', root.fsPath, query], { windowsHide: true, timeout: 30000 });
-      const results = stdout.split(/\r?\n/).filter(Boolean).map(row => {
-        const [path, line, column, preview] = JSON.parse(row);
-        return { label: path + ':' + (line + 1), description: preview, path, line, column };
-      });
-      if (!results.length) return window.showInformationMessage('No matches in searchable files.');
-      const hit = await window.showQuickPick(results, { matchOnDescription: true, title: 'Search results (up to 200)' });
-      if (!hit) return;
-      const start = new vscode.Position(hit.line, hit.column);
-      await window.showTextDocument(Uri.joinPath(root, ...hit.path.split(/[\\/]/)), {
-        selection: new vscode.Range(start, start.translate(0, query.length))
-      });
-    } catch {
-      window.showErrorMessage('Project search failed or timed out.');
-    }
-  }
   let panel, ready, pending, lastPath;
   const rows = { tools: [], folders: [], projectChats: [], quickChats: [], library: [
     { label: 'Plugin Catalog', icon: 'library', target: 'catalog' },
@@ -90,9 +64,7 @@ exports.activate = context => {
     const items = rows.tools.flatMap(row => row.children
       ? row.children.map(child => ({ label: child.label, description: row.label, target: child.target }))
       : [{ label: row.label, target: row.target }]);
-    if (host) items.unshift({ label: 'Search Project in Rust', target: 'rustSearch' });
     const choice = await window.showQuickPick(items, { title: 'Mindbase', placeHolder: 'Search all Mindbase tools', matchOnDescription: true });
-    if (choice?.target === 'rustSearch') return searchProject();
     if (choice) show(choice.target);
   }
   function projectFile(editor) {
@@ -148,8 +120,6 @@ exports.activate = context => {
       }
       if (msg.type === 'ready') { ready = true; flush(); }
       if (msg.type === 'explorer') await commands.executeCommand('workbench.view.explorer');
-      if (host && msg.type === 'rustSearch' && typeof msg.query === 'string')
-        return commands.executeCommand('mindbase.rustSearch', msg.query);
       if (msg.type !== 'file') return;
       const root = workspace.workspaceFolders?.[0]?.uri;
       if (!root || typeof msg.path !== 'string' || /(^|[\\/])\.\.([\\/]|$)|:/.test(msg.path)) return;
@@ -212,7 +182,6 @@ exports.activate = context => {
     return roots.sort((a, b) => b.priority - a.priority);
   }
   const actions = {
-    'mindbase.rustSearch': searchProject,
     'mindbase.allTools': pickTool,
     'mindbase.chatGrid': () => show({ mindbaseAction: 'chatGrid' }),
     'mindbase.newQuickChat': () => show({ mindbaseAction: 'command', id: 'claude.quickChat' }),

@@ -186,15 +186,7 @@ async function launch() {
   const node = existsSync(join(c.dir, 'node.exe')) ? join(c.dir, 'node.exe') : process.execPath;
   const env = { ...process.env, ...(node === process.execPath && process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) };
   delete env.NODE_OPTIONS;
-  const rust = process.env.MINDBASE_RUST === '1' && c.dir === DEV_DIR;
-  const host = join(DEV_DIR, '..', '..', '..', 'mindbase-rust', 'target', 'debug', 'mindbase-host.exe');
-  if (rust && !existsSync(host)) throw new Error('Build mindbase-engine before starting Rust mode.');
-  delete env.MINDBASE_SEARCH_HOST;
-  if (rust) env.MINDBASE_SEARCH_HOST = host;
-  proc = rust ? spawn(host,
-    ['serve', node, join(c.dir, 'out', 'server-main.js'), String(port), token, DATA, EXTENSIONS],
-    { cwd: c.dir, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
-  ) : spawn(
+  proc = spawn(
     node,
     [join(c.dir, 'out', 'server-main.js'), '--host', '127.0.0.1', '--port', String(port), '--connection-token', token, '--accept-server-license-terms', '--server-data-dir', DATA, '--extensions-dir', EXTENSIONS, '--disable-telemetry', '--disable-workspace-trust'],
     { cwd: c.dir, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
@@ -202,16 +194,13 @@ async function launch() {
   let log = '';
   proc.stdout.on('data', (d) => (log = (log + d).slice(-4000)));
   proc.stderr.on('data', (d) => (log = (log + d).slice(-4000)));
-  const child = proc;
-  child.on('error', e => { log = e.message; });
-  child.on('exit', () => {
-    if (proc !== child) return;
+  proc.on('exit', () => {
     proc = null;
     server = null;
     emit();
   });
   if (!(await waitUp(port))) {
-    terminate(child);
+    proc?.kill();
     throw new Error(`Mindbase Code did not start.\n${log.slice(-800)}`);
   }
   server = { port, token };
@@ -219,17 +208,12 @@ async function launch() {
   return server;
 }
 
-function terminate(child) {
-  if (child?.stdin) child.stdin.end();
-  else child?.kill();
-}
-
 export async function stop() {
   if (!proc) return;
   const p = proc;
   proc = null;
   server = null;
-  terminate(p);
+  p.kill();
   emit();
 }
 
@@ -260,5 +244,5 @@ export async function openUrl(folder, scheme = 'dark') {
 }
 
 export function shutdown() {
-  terminate(proc);
+  proc?.kill();
 }

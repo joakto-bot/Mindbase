@@ -1,5 +1,7 @@
 # Mindbase Rust comparison on Windows
 
+Historical results. The experimental builds and benchmark scripts were retired on 2026-12-15.
+
 Measured on 2026-12-15 on a Ryzen 7 5800HS with VSCodium 1.143.17232. The two desktop configurations use the same Electron UI and Node services. Rust mode adds the development build of mindbase-host for supervision and on-demand search. Neither run includes build time.
 
 ## Desktop
