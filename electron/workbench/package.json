@@ -17,10 +17,15 @@
     "viewsContainers": {
       "activitybar": [
         { "id": "mindbaseHub", "title": "Mindbase", "icon": "hub.svg" },
+        { "id": "mindbaseChats", "title": "Chats", "icon": "chats.svg" },
         { "id": "mindbaseAI", "title": "AI Plugins", "icon": "plugins.svg" }
       ]
     },
     "views": {
+      "mindbaseChats": [
+        { "id": "mindbase.projectChats", "name": "Project Chats", "when": "mindbase.hasProject" },
+        { "id": "mindbase.quickChats", "name": "Quick Chats" }
+      ],
       "mindbaseAI": [
         { "id": "mindbase.library", "name": "Manage" },
         { "id": "mindbase.plugins", "name": "Installed Plugins" },
@@ -29,11 +34,16 @@
       ],
       "mindbaseHub": [
         { "id": "mindbase.tools", "name": "Tools" },
-        { "id": "mindbase.chats", "name": "AI Chats" },
         { "id": "mindbase.folders", "name": "Projects" }
       ]
     },
     "commands": [
+      { "command": "mindbase.newProjectChat", "title": "New Project Chat", "icon": "$(add)" },
+      { "command": "mindbase.newQuickChat", "title": "New Quick Chat", "icon": "$(add)" },
+      { "command": "mindbase.findChat", "title": "Find Chat", "icon": "$(search)" },
+      { "command": "mindbase.chatEditor", "title": "Open in Editor" },
+      { "command": "mindbase.renameChat", "title": "Rename Chat..." },
+      { "command": "mindbase.stopChat", "title": "Stop AI Process" },
       { "command": "mindbase.refreshLibrary", "title": "Refresh AI Plugins", "icon": "$(refresh)" },
       { "command": "mindbase.enableItem", "title": "Enable for Project", "icon": "$(add)" },
       { "command": "mindbase.disableItem", "title": "Disable for Project", "icon": "$(remove)" },
@@ -93,6 +103,7 @@
       },
       {
         "command": "mindbase.multi",
+        "icon": "$(organization)",
         "title": "Multi",
         "category": "Mindbase"
       },
@@ -104,14 +115,24 @@
     ],
     "menus": {
       "commandPalette": [
+        { "command": "mindbase.chatEditor", "when": "false" },
+        { "command": "mindbase.renameChat", "when": "false" },
+        { "command": "mindbase.stopChat", "when": "false" },
         { "command": "mindbase.enableItem", "when": "false" },
         { "command": "mindbase.disableItem", "when": "false" }
       ],
       "view/item/context": [
+        { "command": "mindbase.chatEditor", "when": "viewItem == mindbase.chat || viewItem == mindbase.liveChat", "group": "navigation@1" },
+        { "command": "mindbase.renameChat", "when": "viewItem == mindbase.chat || viewItem == mindbase.liveChat", "group": "navigation@2" },
+        { "command": "mindbase.stopChat", "when": "viewItem == mindbase.liveChat", "group": "navigation@3" },
         { "command": "mindbase.enableItem", "when": "viewItem == mindbase.off", "group": "inline" },
         { "command": "mindbase.disableItem", "when": "viewItem == mindbase.on", "group": "inline" }
       ],
       "view/title": [
+        { "command": "mindbase.newProjectChat", "when": "view == mindbase.projectChats", "group": "navigation@1" },
+        { "command": "mindbase.newQuickChat", "when": "view == mindbase.quickChats", "group": "navigation@1" },
+        { "command": "mindbase.findChat", "when": "view == mindbase.projectChats || view == mindbase.quickChats", "group": "navigation@2" },
+        { "command": "mindbase.multi", "when": "view == mindbase.projectChats", "group": "navigation@3" },
         { "command": "mindbase.refreshLibrary", "when": "view == mindbase.library", "group": "navigation" },
         { "command": "mindbase.allTools", "when": "view == mindbase.tools", "group": "navigation" }
       ],

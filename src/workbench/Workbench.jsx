@@ -90,10 +90,15 @@ export default function Workbench() {
   useEffect(() => {
     if (!state.loaded || !window.mbDesktop) return;
     const id = projectId || 'quick';
+    const chats = pid => (state.sessions[pid] || []).map(s => ({
+      key: s.key, title: s.title, status: s.status, parent: s.parent, lane: s.lane,
+      active: wb.chatScope === (pid === 'quick' ? 'quick' : 'project') && wb.chatKey === s.key,
+      turns: s.usage?.turns
+    }));
     window.mbDesktop.native({ type: 'sidebar', id,
       projects: state.projects.map(({ id, name }) => ({ id, name })),
-      sessions: (state.sessions[id] || []).map(({ key, title, status }) => ({ key, title, status })) });
-  }, [state.loaded, state.projects, state.sessions, projectId]);
+      sessions: chats(id), quick: projectId ? chats('quick') : [] });
+  }, [state.loaded, state.projects, state.sessions, projectId, wb.chatScope, wb.chatKey]);
   useEffect(() => {
     if (!state.loaded || !window.mbDesktop) return;
     const actions = { chat: 'claude.focusChat', research: 'claude.research', loop: 'claude.loop',
@@ -109,6 +114,17 @@ export default function Workbench() {
       else if (action === 'panel' && w.contrib.panels.some(p => p.key === e.data.id)) w.setLayout({ panel: true, panelTab: e.data.id });
       else if (action === 'switchProject') w.openProject(e.data.id);
       else if (action === 'switchChat') w.openChat(e.data.id, e.data.key);
+      else if (action === 'newProjectChat') {
+        w.openChat(w.projectId || 'quick', null);
+        w.focusChat();
+      }
+      else if (action === 'chatEditor') w.openEditor('chat', { key: e.data.key, title: e.data.title, quick: e.data.id === 'quick' });
+      else if (action === 'renameChat' || action === 'stopChat') {
+        const { id, key, title } = e.data;
+        if (id !== 'quick' && id !== w.projectId) return;
+        const url = '/api/projects/' + encodeURIComponent(id) + '/sessions/' + encodeURIComponent(key);
+        (action === 'renameChat' ? api.put(url, { title }) : api.post(url + '/close')).catch(error => toast(error.message, 'error'));
+      }
       else if (action === 'selection' && w.projectId) {
         const { path, text, from, to, intent } = e.data.editor;
         w.setChatScope('project');

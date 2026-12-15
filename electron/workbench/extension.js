@@ -5,7 +5,7 @@ exports.activate = context => {
   const origin = process.env.MINDBASE_WORKBENCH_URL;
   if (!origin) return;
   let panel, ready, pending, lastPath;
-  const rows = { tools: [], folders: [], chats: [], library: [
+  const rows = { tools: [], folders: [], projectChats: [], quickChats: [], library: [
     { label: 'Plugin Catalog', icon: 'library', target: 'catalog' },
     { label: 'Import Skills', icon: 'cloud-download', target: 'skills' },
     { label: 'Marketplace Sources', icon: 'repo', target: 'sources' },
@@ -20,7 +20,9 @@ exports.activate = context => {
       getChildren: row => row ? row.children || [] : rows[id],
       getTreeItem(row) {
         const item = new vscode.TreeItem(row.label, row.children ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-        if (row.children) item.id = 'group:' + row.label;
+        if (row.uid) item.id = row.uid;
+        else if (row.children) item.id = 'group:' + row.label;
+        if (row.chat) item.contextValue = row.chat.status === 'ended' ? 'mindbase.chat' : 'mindbase.liveChat';
         item.iconPath = new vscode.ThemeIcon(row.icon);
         item.description = row.description;
         item.tooltip = row.tooltip;
@@ -109,8 +111,10 @@ exports.activate = context => {
         button.text = '$(layers) Mindbase' + (waiting ? '  $(bell) ' + waiting + ' waiting' : running ? '  $(sync~spin) ' + running + ' running' : '');
         rows.folders = msg.projects.map(p => ({ label: p.name, icon: p.id === msg.id ? 'folder-opened' : 'folder',
           target: { mindbaseAction: 'switchProject', id: p.id } }));
-        rows.chats = msg.sessions.map(s => ({ label: s.title || 'Chat', icon: 'comment',
-          description: s.status, target: { mindbaseAction: 'switchChat', key: s.key, id: msg.id } }));
+        const project = msg.id !== 'quick';
+        void commands.executeCommand('setContext', 'mindbase.hasProject', project);
+        rows.projectChats = chatRows(project ? msg.sessions : [], msg.id, 'newProjectChat');
+        rows.quickChats = chatRows(project ? msg.quick || [] : msg.sessions, 'quick', 'newQuickChat');
         refresh.fire();
       }
       if (msg.type === 'ready') { ready = true; flush(); }
@@ -139,11 +143,48 @@ exports.activate = context => {
       pending = undefined;
     }
   }
+  function chatRows(sessions, id, create) {
+    if (!sessions.length) return [{ label: id === 'quick' ? 'New Quick Chat' : 'New Project Chat',
+      icon: 'add', target: id === 'quick' ? { mindbaseAction: 'command', id: 'claude.quickChat' } : create }];
+    const nodes = new Map(sessions.map(s => [s.key, {
+      uid: id + ':' + s.key, label: s.title || 'Chat', chat: s,
+      icon: s.status === 'permission' ? 'bell' : s.status === 'running' ? 'sync~spin' : s.active ? 'comment-discussion' : 'comment',
+      description: [s.active && 'Active', s.status === 'permission' ? 'Waiting for you' : s.status === 'running' ? 'Working' : '',
+        s.turns && s.turns + (s.turns === 1 ? ' turn' : ' turns')].filter(Boolean).join(' · '),
+      target: { mindbaseAction: 'switchChat', id, key: s.key }
+    }]));
+    const roots = [];
+    for (const node of nodes.values()) {
+      const parent = nodes.get(node.chat.parent);
+      if (parent) (parent.children ||= []).push(node);
+      else roots.push(node);
+    }
+    for (const node of nodes.values()) node.children?.sort((a, b) => a.chat.lane - b.chat.lane);
+    return roots;
+  }
+  const actions = {
+    'mindbase.allTools': pickTool,
+    'mindbase.newQuickChat': () => show({ mindbaseAction: 'command', id: 'claude.quickChat' }),
+    'mindbase.findChat': async () => {
+      const flatten = list => list.flatMap(row => row.chat ? [row, ...flatten(row.children || [])] : []);
+      const options = flatten([...rows.projectChats, ...rows.quickChats]).map(row => ({
+        label: row.label, description: row.target.id === 'quick' ? 'Quick Chats' : 'Project Chats', target: row.target
+      }));
+      const selected = await window.showQuickPick(options, { placeHolder: 'Search chats' });
+      if (selected) show(selected.target);
+    },
+    'mindbase.chatEditor': row => show({ ...row.target, mindbaseAction: 'chatEditor', title: row.label }),
+    'mindbase.stopChat': row => show({ ...row.target, mindbaseAction: 'stopChat' }),
+    'mindbase.renameChat': async row => {
+      const title = await window.showInputBox({ prompt: 'Rename chat', value: row.label });
+      if (title?.trim()) show({ ...row.target, mindbaseAction: 'renameChat', title: title.trim() });
+    }
+  };
   for (const { command } of context.extension.packageJSON.contributes.commands)
-    context.subscriptions.push(commands.registerCommand(command, command === 'mindbase.allTools' ? pickTool :
+    context.subscriptions.push(commands.registerCommand(command, actions[command] || (
       ['mindbase.enableItem', 'mindbase.disableItem'].includes(command)
         ? row => row?.toggle && show({ mindbaseAction: 'toggleLibrary', ...row.toggle })
-        : () => show(command.split('.')[1])));
+        : () => show(command.split('.')[1]))));
   const menuKeys = new Set(Object.values(require('./menus.json')).flat().filter(Boolean).map(entry => entry[1]));
   for (const id of menuKeys) {
     if (!id.startsWith('@')) context.subscriptions.push(commands.registerCommand('mindbase.menu.' + id,

@@ -19,7 +19,7 @@ app.on('browser-window-created', (_, win) => {
   contents.on('console-message', details => {
     if (details.level === 'error' || /mindbase/i.test(details.message)) console.error(details.message.slice(0,350));
   });
-  let project, opening = false, busy = false, pickerOpened = false, menuChecked = false;
+  let project, opening = false, busy = false, pickerOpened = false, menuChecked = false, chatsChecked = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
@@ -131,6 +131,17 @@ app.on('browser-window-created', (_, win) => {
           new URL(contents.getURL()).searchParams.get('folder')?.endsWith('/Sample project')) {
           const sidebar = await contents.executeJavaScript(`[...document.querySelectorAll('.activitybar [aria-label]')].some(el => el.getAttribute('aria-label').includes('Mindbase'))`);
           if (!sidebar || !await frame.executeJavaScript("document.querySelector('.auxbar textarea')?.offsetHeight > 0")) continue;
+          if (!chatsChecked) {
+            chatsChecked = await contents.executeJavaScript(`(() => {
+              const text = document.querySelector('.sidebar')?.innerText || '';
+              if (text.includes('New Project Chat') && text.includes('New Quick Chat')) return true;
+              const icon = document.querySelector('.activitybar [aria-label*="Chats"]');
+              if (icon && icon.getAttribute('aria-selected') !== 'true') icon.click();
+              return false;
+            })()`);
+            if (!chatsChecked) continue;
+            console.log('Verified Chats with project and quick conversations');
+          }
           const library = await contents.executeJavaScript(`(() => {
             const sidebar = document.querySelector('.sidebar')?.innerText || '';
             if (sidebar.includes('Import Skills') && sidebar.includes('Sample project')) return true;
