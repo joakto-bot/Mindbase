@@ -74,6 +74,10 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
   - [ ] Docs and a Mindbase landing page built by Mindbase itself (dogfood)
 
 ## Tasks
+- [~] Port Mindbase and the editor to Rust in ../mindbase-rust
+  - [x] Build standalone document engine and desktop editor prototype
+  - [ ] Port remaining editor and workbench features including extension support
+  - [ ] Migrate Mindbase services and views and verify feature parity
 - [x] Find relevant project files locally across Mindbase chat engines
 - [x] Batch native project file reads in Codex and prefer direct edits across chat engines
 - [x] Manage AI plugins, skills and extensions from the VSCodium activity bar
@@ -107,6 +111,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-15: Built a standalone Rust editor prototype in ../mindbase-rust. Five engine tests and hidden Windows startup check passed.
 - 2026-12-15: Added cached local filename search, automatic project path hints and a search tool for compatible chats.
 - 2026-12-15: Prioritized current chats and active agent branches in Chats. Added a tiled chat view and verified agent navigation in Electron.
 - 2026-12-15: Added a read-only project file tool for Codex with batched line ranges and direct editing guidance for chat engines.
