@@ -553,7 +553,7 @@ Replace starter content and restructure the sections for each task. Check every 
     for (const page of pages) {
       const b = document.createElement('button');
       b.className = 'mini';
-      b.textContent = pageLabel(page);
+      b.title = b.textContent = pageLabel(page);
       b.setAttribute('aria-pressed', page === current);
       b.onclick = () => switchPage(page);
       tabs.querySelector('.page-list').append(b);

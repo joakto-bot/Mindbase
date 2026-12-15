@@ -42,6 +42,17 @@ async function run() {
   await load({name:'Studio',layout:'classic',preset:'saas-clean',sections:[{id:'first',type:'text',props:{title:'Original'}}]});
   await js("answer='Pricing, Contact, About'; q('#add-page').click()");
   assert.equal(await js("document.querySelectorAll('.page-list button').length"), 4);
+  win.setContentSize(360, 640);
+  await js("answer='Contact and support for international customers'; q('#rename-page').click()");
+  assert.ok(await js("q('.page-list').clientWidth >= 200"), 'Page tabs need a usable row on narrow screens');
+  await js("q('.page-list').lastElementChild.click()");
+  assert.ok(await js("q('.page-list').lastElementChild.getBoundingClientRect().right <= innerWidth"));
+  await js("q('#dirs').click()");
+  const heights = await js("Array.from(document.querySelectorAll('.dirs .dir'), card=>card.clientHeight)");
+  assert.equal(heights.length, 4); // Current design plus three alternatives.
+  assert.ok(heights.every(height => height >= 280));
+  await js("q('#dirs-close').click()");
+  win.setContentSize(1300, 900);
   await js("q('#overview').click()");
   assert.equal(await js("Array.from(document.querySelectorAll('.site-board .pv')).filter(p=>p.shadowRoot && p.clientWidth>0).length"), 4);
   await js("document.querySelectorAll('.site-board .dir')[2].click(); answer='Team contact'; q('#rename-page').click()");
