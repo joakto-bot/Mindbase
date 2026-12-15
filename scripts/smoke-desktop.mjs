@@ -44,19 +44,32 @@ app.on('browser-window-created', (_, win) => {
             const titles = await contents.executeJavaScript(`[...document.querySelectorAll('.titlebar .menubar-menu-title')].map(el => el.textContent.trim())`);
             console.log('Top menus', titles.join(', '));
             if (titles.includes('Mindbase') || !['File', 'Edit', 'Project', 'AI'].every(name => titles.includes(name))) continue;
-            if (process.platform === 'win32') {
-              const overlay = await contents.executeJavaScript(`(() => {
-                const area = navigator.windowControlsOverlay?.getTitlebarAreaRect();
-                const bar = document.querySelector('.part.titlebar');
-                const controls = bar.querySelector('.titlebar-right .window-controls-container');
-                const icons = [...bar.querySelectorAll('.titlebar-right .action-item')].map(el => el.getBoundingClientRect()).filter(r => r.width);
-                const gap = area.right - Math.max(...icons.map(r => r.right));
-                return [innerWidth - area.width, controls?.offsetWidth, area.height, bar.offsetHeight, gap, controls?.getBoundingClientRect().left - area.right];
-              })()`);
-              console.log('Window controls and title bar', overlay);
-              const [width, reserved, height, barHeight, gap, offset] = overlay;
-              if (!Number.isFinite(gap) || gap < 4 || Math.abs(offset) > 2) continue;
-              if (!width || !reserved || Math.abs(width - reserved) > 2 || !height || height > barHeight + 1) continue;
+            if (process.platform === 'win32' && !menuChecked) {
+              const [w, h] = win.getSize();
+              for (const width of [720, 1280, 1872, w]) {
+                win.setSize(width, h);
+                const target = win.getContentSize()[0];
+                let metrics;
+                for (let attempt = 0; attempt < 30; attempt++) {
+                  await new Promise(resolve => setTimeout(resolve, 150));
+                  metrics = await contents.executeJavaScript(`(() => {
+                  const area = navigator.windowControlsOverlay.getTitlebarAreaRect();
+                  const bar = document.querySelector('.part.titlebar');
+                  const row = bar.querySelector('.titlebar-container').getBoundingClientRect();
+                  const icons = [...bar.querySelectorAll('.titlebar-right .action-item')].map(el => el.getBoundingClientRect()).filter(r => r.width);
+                  return { width: innerWidth, reserved: innerWidth - row.right, height: area.height,
+                    gap: area.right - Math.max(...icons.map(r => r.right)), barHeight: bar.offsetHeight };
+                  })()`);
+                  if (metrics.width === target && metrics.reserved <= 170 && metrics.gap >= 8) break;
+                }
+                console.log('Caption clearance', metrics);
+                if (metrics.width !== target || metrics.reserved < 149 || !Number.isFinite(metrics.gap) || metrics.gap < 8 ||
+                    !metrics.height || metrics.height > metrics.barHeight + 1) {
+                  console.error('Caption clearance failed', metrics);
+                  app.exit(1);
+                  return;
+                }
+              }
             }
             if (!menuChecked) {
               const point = await contents.executeJavaScript(`(async () => {

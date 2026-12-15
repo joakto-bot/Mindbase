@@ -6,4 +6,4 @@ created: 2026-12-15
 updated: 2026-12-15
 source: ai
 ---
-The layout toolbar overlapped native window buttons despite a correctly sized spacer. The spacer must remain last in the right-hand flex row. Check the rightmost visible action against the actual Windows overlay boundary, since width alone missed the overlap. Related to [[Mindbase top menus]].
+The user still saw overlap after reordering the caption spacer. Reserve the Windows caption area outside the entire toolbar, with a minimum clearance even when overlay geometry is stale. During resizing the viewport and title bar can update at different times. Wait for the target width and measure the rightmost action against the actual Windows overlay boundary. Related to [[Mindbase top menus]].

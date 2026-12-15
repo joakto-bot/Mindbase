@@ -213,12 +213,16 @@ async function createWindow(projectId, request) {
   });
   windows.add(win);
   if (process.platform === 'win32') {
-    // Keep the native caption spacer after toolbars added by the web workbench.
+    // Exclude the Windows caption area from the entire toolbar, even during
+    // startup or resize when Electron can report an empty overlay rectangle.
     win.webContents.on('dom-ready', () => {
       void win.webContents.insertCSS(`
-        .monaco-workbench.web .part.titlebar .titlebar-right > .window-controls-container {
-          order: 100;
-          margin-left: 6px;
+        .monaco-workbench:not(.fullscreen) .part.titlebar > .titlebar-container {
+          max-width: calc(100% - max(150px, 100vw - env(titlebar-area-width, 100vw) + 12px)) !important;
+          margin-right: auto;
+        }
+        .monaco-workbench .part.titlebar .titlebar-right > .window-controls-container {
+          display: none !important;
         }
       `);
     });
