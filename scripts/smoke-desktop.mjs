@@ -49,10 +49,13 @@ app.on('browser-window-created', (_, win) => {
                 const area = navigator.windowControlsOverlay?.getTitlebarAreaRect();
                 const bar = document.querySelector('.part.titlebar');
                 const controls = bar.querySelector('.titlebar-right .window-controls-container');
-                return [innerWidth - area.width, controls?.offsetWidth, area.height, bar.offsetHeight];
+                const icons = [...bar.querySelectorAll('.titlebar-right .action-item')].map(el => el.getBoundingClientRect()).filter(r => r.width);
+                const gap = area.right - Math.max(...icons.map(r => r.right));
+                return [innerWidth - area.width, controls?.offsetWidth, area.height, bar.offsetHeight, gap, controls?.getBoundingClientRect().left - area.right];
               })()`);
               console.log('Window controls and title bar', overlay);
-              const [width, reserved, height, barHeight] = overlay;
+              const [width, reserved, height, barHeight, gap, offset] = overlay;
+              if (!Number.isFinite(gap) || gap < 4 || Math.abs(offset) > 2) continue;
               if (!width || !reserved || Math.abs(width - reserved) > 2 || !height || height > barHeight + 1) continue;
             }
             if (!menuChecked) {

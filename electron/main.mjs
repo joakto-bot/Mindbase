@@ -212,6 +212,17 @@ async function createWindow(projectId, request) {
     },
   });
   windows.add(win);
+  if (process.platform === 'win32') {
+    // Keep the native caption spacer after toolbars added by the web workbench.
+    win.webContents.on('dom-ready', () => {
+      void win.webContents.insertCSS(`
+        .monaco-workbench.web .part.titlebar .titlebar-right > .window-controls-container {
+          order: 100;
+          margin-left: 6px;
+        }
+      `);
+    });
+  }
   configureWebviews(win.webContents.session, origin);
   projectIds.set(win, projectId);
   if (request) requests.set(win, request);
