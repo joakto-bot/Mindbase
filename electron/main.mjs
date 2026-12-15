@@ -254,6 +254,11 @@ async function createWindow(projectId, request) {
   });
   for (const ev of ['resize', 'move', 'close']) win.on(ev, () => saveState(win));
   win.webContents.setWindowOpenHandler(({ url: target }) => {
+    // VSCodium requests an empty workspace via window.open. Keep Electron's
+    // popup blocked and create a managed Mindbase window with its own preload.
+    if (target === origin + '/?ew=true') {
+      void createWindow(null).catch(error => dialog.showErrorBox('New Window', error.message));
+    }
     if (/^https?:\/\//.test(target) && new URL(target).origin !== origin) shell.openExternal(target);
     return { action: 'deny' };
   });
