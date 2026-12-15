@@ -19,7 +19,7 @@ app.on('browser-window-created', (_, win) => {
   contents.on('console-message', details => {
     if (details.level === 'error' || /mindbase/i.test(details.message)) console.error(details.message.slice(0,350));
   });
-  let project, opening = false, busy = false;
+  let project, opening = false, busy = false, pickerOpened = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
@@ -38,6 +38,33 @@ app.on('browser-window-created', (_, win) => {
             !document.querySelector('.wb > .titlebar, .wb > .statusbar, .wb-main > .activitybar, .wb-main > .sidebar') &&
             document.querySelector('.wb-main').clientHeight >= innerHeight - 1`);
           if (!clean) continue;
+          if (!pickerOpened) {
+            const visible = await contents.executeJavaScript(`document.querySelector('.sidebar')?.innerText.includes('Designer')`);
+            if (!visible) continue;
+            await contents.executeJavaScript(`[...document.querySelectorAll('.statusbar-item a')].find(a => a.innerText.includes('Mindbase'))?.click()`);
+            pickerOpened = true;
+            continue;
+          }
+          if (pickerOpened === true) {
+            const filtered = await contents.executeJavaScript(`(() => {
+              const box = document.querySelector('.quick-input-widget input:not([type=checkbox])');
+              if (!box) return false;
+              box.value = 'Token Usage and Limits';
+              box.dispatchEvent(new Event('input', { bubbles: true }));
+              return true;
+            })()`);
+            if (filtered) pickerOpened = 'filtered';
+            continue;
+          }
+          if (pickerOpened === 'filtered') {
+            const found = await contents.executeJavaScript(`document.querySelector('.quick-input-widget')?.innerText.includes('Token Usage and Limits')`);
+            if (!found) continue;
+            await contents.executeJavaScript(`document.querySelector('.quick-input-widget .monaco-list-row').click()`);
+            pickerOpened = 'selected';
+            continue;
+          }
+          if (!await frame.executeJavaScript(`document.querySelector('.settings-nav [aria-current=true]')?.innerText === 'Token Usage'`)) continue;
+          console.log('Verified visible Mindbase tools and opened Token Usage from native picker');
           console.log('Mindbase loaded inside VSCodium');
           const dir = join(profile, 'Sample project');
           const origin = new URL(frame.url).origin;

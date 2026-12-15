@@ -11,12 +11,13 @@ exports.activate = context => {
   for (const id of Object.keys(rows)) {
     context.subscriptions.push(window.registerTreeDataProvider('mindbase.' + id, {
       onDidChangeTreeData: refresh.event,
-      getChildren: () => rows[id],
+      getChildren: row => row ? row.children || [] : rows[id],
       getTreeItem(row) {
-        const item = new vscode.TreeItem(row.label);
+        const item = new vscode.TreeItem(row.label, row.children ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+        if (row.children) item.id = 'group:' + row.label;
         item.iconPath = new vscode.ThemeIcon(row.icon);
         item.description = row.description;
-        item.command = { command: 'mindbase.navigate', title: row.label, arguments: [row.target] };
+        if (row.target) item.command = { command: 'mindbase.navigate', title: row.label, arguments: [row.target] };
         return item;
       }
     }));
@@ -27,6 +28,26 @@ exports.activate = context => {
   for (const { command, title } of context.extension.packageJSON.contributes.commands) {
     const target = command.split('.')[1];
     if (icons[target]) rows.tools.push({ target, label: title, icon: icons[target] });
+  }
+  const shortcuts = rows.tools.slice();
+  function updateTools(msg) {
+    const groups = new Map();
+    function add(category, label, mindbaseAction, id, icon) {
+      if (!groups.has(category)) groups.set(category, []);
+      groups.get(category).push({ label, icon, target: { mindbaseAction, id } });
+    }
+    for (const c of msg.commands) add(c.category || 'General', c.title, 'command', c.id, 'run');
+    for (const v of msg.views) add('Extension Views', v.title, 'view', v.key, 'layout-sidebar-left');
+    for (const p of msg.panels) add('Extension Panels', p.title, 'panel', p.key, 'layout-panel');
+    rows.tools = [...shortcuts, ...Array.from(groups, ([label, children]) => ({ label, children, icon: 'folder' }))];
+    refresh.fire();
+  }
+  async function pickTool() {
+    const items = rows.tools.flatMap(row => row.children
+      ? row.children.map(child => ({ label: child.label, description: row.label, target: child.target }))
+      : [{ label: row.label, target: row.target }]);
+    const choice = await window.showQuickPick(items, { title: 'Mindbase', placeHolder: 'Search all Mindbase tools', matchOnDescription: true });
+    if (choice) show(choice.target);
   }
   function projectFile(editor) {
     const root = workspace.workspaceFolders?.[0];
@@ -59,7 +80,11 @@ exports.activate = context => {
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
     panel.onDidDispose(() => { panel = undefined; });
     panel.webview.onDidReceiveMessage(async msg => {
+      if (msg.type === 'tools') updateTools(msg);
       if (msg.type === 'sidebar') {
+        const waiting = msg.sessions.filter(s => s.status === 'permission').length;
+        const running = msg.sessions.filter(s => s.status === 'running').length;
+        button.text = '$(layers) Mindbase' + (waiting ? '  $(bell) ' + waiting + ' waiting' : running ? '  $(sync~spin) ' + running + ' running' : '');
         rows.folders = msg.projects.map(p => ({ label: p.name, icon: p.id === msg.id ? 'folder-opened' : 'folder',
           target: { mindbaseAction: 'switchProject', id: p.id } }));
         rows.chats = msg.sessions.map(s => ({ label: s.title || 'Chat', icon: 'comment',
@@ -93,11 +118,13 @@ exports.activate = context => {
     }
   }
   for (const { command } of context.extension.packageJSON.contributes.commands)
-    context.subscriptions.push(commands.registerCommand(command, () => show(command.split('.')[1])));
+    context.subscriptions.push(commands.registerCommand(command, command === 'mindbase.allTools' ? pickTool : () => show(command.split('.')[1])));
   const button = window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
-  button.command = 'mindbase.open';
-  button.text = '$(comment-discussion) Mindbase';
+  button.command = 'mindbase.allTools';
+  button.tooltip = 'Search all Mindbase tools';
+  button.text = '$(layers) Mindbase';
   button.show();
   context.subscriptions.push(button);
   show('open');
+  commands.executeCommand('mindbase.tools.focus', { preserveFocus: true });
 };

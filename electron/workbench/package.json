@@ -25,6 +25,7 @@
       ]
     },
     "commands": [
+      { "command": "mindbase.allTools", "title": "Search All Tools", "category": "Mindbase", "icon": "$(search)" },
       { "command": "mindbase.ask", "title": "Ask About Selection", "category": "Mindbase" },
       { "command": "mindbase.explain", "title": "Explain This Code", "category": "Mindbase" },
       { "command": "mindbase.fix", "title": "Fix or Improve This Code", "category": "Mindbase" },
@@ -90,6 +91,9 @@
       }
     ],
     "menus": {
+      "view/title": [
+        { "command": "mindbase.allTools", "when": "view == mindbase.tools", "group": "navigation" }
+      ],
       "editor/context": [
         { "command": "mindbase.ask", "group": "mindbase@1" },
         { "command": "mindbase.explain", "group": "mindbase@2" },
@@ -97,6 +101,7 @@
       ]
     },
     "keybindings": [
+      { "command": "mindbase.allTools", "key": "ctrl+alt+shift+m" },
       { "command": "mindbase.ask", "key": "ctrl+shift+a", "when": "editorTextFocus" },
       {
         "command": "mindbase.open",

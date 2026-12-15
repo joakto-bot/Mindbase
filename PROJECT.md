@@ -104,6 +104,7 @@ Mindbase: a free desktop app (Windows) where you describe software and AI builds
 - [x] Goal 2: pick the top backlog items with the user and update goals 3–7
 
 ## Log
+- 2026-12-15: Connected the native VSCodium sidebar and searchable picker to Mindbase commands and extension views. Verified Token Usage, project switching and native file opening in Electron.
 - 2026-12-15: Removed duplicate navigation and the extra Welcome tab in the embedded desktop view. Added an Electron layout check.
 - 2026-12-15: Added native VSCodium tools, chats and projects views. Built the Windows package and verified the activity bar and file contents against staged resources.
 - 2026-12-15: Made VSCodium the desktop workbench, bundled the Mindbase panel and AI editor commands, and verified project switching and native file contents in Electron.

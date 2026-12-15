@@ -79,6 +79,13 @@ export default function Workbench() {
   const pendingFile = useRef(null);
   useEffect(() => {
     if (!state.loaded || !window.mbDesktop) return;
+    window.mbDesktop.native({ type: 'tools',
+      commands: wb.allCommands.map(({ id, title, category }) => ({ id, title, category })),
+      views: wb.contrib.activity.map(({ key, title }) => ({ key, title })),
+      panels: wb.contrib.panels.map(({ key, title }) => ({ key, title })) });
+  }, [state.loaded, wb.allCommands, wb.contrib]);
+  useEffect(() => {
+    if (!state.loaded || !window.mbDesktop) return;
     const id = projectId || 'quick';
     window.mbDesktop.native({ type: 'sidebar', id,
       projects: state.projects.map(({ id, name }) => ({ id, name })),
@@ -93,7 +100,10 @@ export default function Workbench() {
       if (e.source !== parent) return;
       const action = e.data?.mindbaseAction;
       const w = live.current.wb;
-      if (action === 'switchProject') w.openProject(e.data.id);
+      if (action === 'command' && w.allCommands.some(c => c.id === e.data.id)) w.runCommand(e.data.id);
+      else if (action === 'view' && w.contrib.activity.some(v => v.key === e.data.id)) w.revealView(e.data.id);
+      else if (action === 'panel' && w.contrib.panels.some(p => p.key === e.data.id)) w.setLayout({ panel: true, panelTab: e.data.id });
+      else if (action === 'switchProject') w.openProject(e.data.id);
       else if (action === 'switchChat') w.openChat(e.data.id, e.data.key);
       else if (action === 'selection' && w.projectId) {
         const { path, text, from, to, intent } = e.data.editor;
@@ -105,7 +115,10 @@ export default function Workbench() {
           w.sendToChat(prompt + (text ? ' in ' + path + ' lines ' + from + '-' + to + ':\n' + text : ' in @' + path))
             .catch(error => toast(error.message, 'error'));
         }
-      } else if (action === 'designer') w.revealView('ext:designer:library');
+      } else if (action === 'designer') {
+        if (w.contrib.activity.some(v => v.key === 'ext:designer:library')) w.revealView('ext:designer:library');
+        else w.revealView('extensions');
+      }
       else if (action === 'settings') w.openEditor('settings');
       else if (Object.hasOwn(actions, action)) w.runCommand(actions[action]);
     };
@@ -282,6 +295,8 @@ export default function Workbench() {
       { id: 'project.plugins', title: 'Choose Plugins and Skills for This Project', category: 'Project', run: () => (needProject(), wb.openEditor('projectExtensions')) },
       { id: 'project.revealInExplorer', title: 'Reveal Project Folder in File Explorer', category: 'Project', run: () => (needProject(), api.post('/api/open', { app: 'explorer', path: project.dir })) },
       { id: 'claude.newChat', title: 'New Chat', category: 'AI', run: () => (wb.setChatKey(null), wb.focusChat()) },
+      { id: 'ai.usage', title: 'Token Usage and Limits', category: 'AI', run: () => wb.openEditor('settings', { section: 'usage' }) },
+      { id: 'workbench.view.automations', title: 'Show Automations', category: 'View', run: () => wb.revealView('automations') },
       {
         id: 'claude.quickChat',
         title: 'New Quick Chat (No Project)',
