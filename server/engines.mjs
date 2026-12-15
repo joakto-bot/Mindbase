@@ -10,6 +10,7 @@
 //   { t: 'done', isError, error, usage: { in, out, cacheRead }, model }
 import { spawn, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { ACCOUNTS, resolveCli } from './accounts.mjs';
 
 const MAX_RESULT_TEXT = 6000;
@@ -34,12 +35,21 @@ function permissionArgs(kind, mode) {
 }
 
 // { args, input } for one turn.
-export function command(kind, { agents, model, prompt, permissionMode, resumeId }, shell) {
+export function command(kind, { agents, fileRoot, model, prompt, permissionMode, resumeId }, shell) {
   const m = model && model !== 'default' ? model : '';
   const perm = permissionArgs(kind, permissionMode);
   switch (kind) {
     case 'codex': {
       const args = ['exec', '--json', '--skip-git-repo-check', ...perm];
+      if (fileRoot) {
+        const script = fileURLToPath(new URL('./project-reader.mjs', import.meta.url));
+        const config = { command: process.execPath, args: ['--no-warnings', script, fileRoot], cwd: fileRoot };
+        if (process.versions.electron) args.push('-c', 'mcp_servers.mindbase_files.env.ELECTRON_RUN_AS_NODE="1"');
+        for (const [key, value] of Object.entries(config)) {
+          args.push('-c', 'mcp_servers.mindbase_files.' + key + '=' + JSON.stringify(value));
+        }
+        prompt = 'Prefer mindbase_files.read_files for batched project reads and line ranges. Use apply_patch for edits when permitted.\n' + prompt;
+      }
       if (agents) {
         const config = {
           command: process.execPath, args: ['--no-warnings', agents.script],

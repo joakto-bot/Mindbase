@@ -71,12 +71,77 @@ function modelMenuItems({ project, providers, opts, onPick, onOther, onEdit }) {
   ];
 }
 
-export default function ChatPanel({ project, where = 'aux', tab }) {
+function GridTile({ project, session, current, parent }) {
+  const wb = useWB();
+  const ref = useRef(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  const status = { permission: 'Needs input', running: 'Working', waiting: 'Paused', ended: 'Ended' }[session.status] || 'Ready';
+  return <article ref={ref} className={'chat-tile' + (current ? ' current' : '')}>
+    <button className="tile-title" title="Open this chat" onClick={() => wb.openChat(project.id, session.key)}>
+      <I name={session.parent ? 'robot' : 'comment-discussion'} />
+      <span><strong>{session.title || 'Chat'}</strong>
+        <small>{current && 'Current · '}{project.id === 'quick' ? 'Quick Chat' : project.name}
+          {session.parent && ' · Agent of ' + (parent?.title || 'Chat')}</small></span>
+      <span className={'tile-status ' + session.status}>{status}</span>
+      <I name="screen-full" />
+    </button>
+    {visible && <ChatPanel project={project} where="grid" gridKey={session.key} />}
+  </article>;
+}
+
+export function ChatGrid() {
+  const wb = useWB();
+  const { state } = useStore();
+  const [liveOnly, setLiveOnly] = useState(false);
+  const tiles = [wb.project, wb.quickChat].filter(Boolean).flatMap(project => {
+    const sessions = state.sessions[project.id] || [];
+    const byKey = new Map(sessions.map(s => [s.key, s]));
+    return sessions.map(session => ({
+      project, session, parent: byKey.get(session.parent),
+      current: wb.chatProject?.id === project.id && wb.chatKey === session.key,
+      live: ['running', 'permission', 'waiting'].includes(session.status)
+    }));
+  });
+  // Keep windows stationary while messages arrive and session timestamps change.
+  const order = useRef(new Map());
+  useLayoutEffect(() => {
+    for (const { session } of tiles) if (!order.current.has(session.key)) order.current.set(session.key, order.current.size);
+  }, [tiles]);
+  tiles.sort((a, b) => order.current.size
+    ? (order.current.get(a.session.key) ?? Infinity) - (order.current.get(b.session.key) ?? Infinity)
+    : Number(b.current) - Number(a.current) || Number(b.live) - Number(a.live));
+  const shown = tiles.filter(t => !liveOnly || t.live || t.current);
+  return <section className="chat-grid">
+    <header className="cc-head">
+      <strong>Chats · {tiles.length}</strong>
+      <button className="btn" aria-pressed={liveOnly} onClick={() => setLiveOnly(!liveOnly)}>{liveOnly ? 'Show all' : 'Current & active'}</button>
+      <IconBtn icon="add" title="New Chat" onClick={() => wb.openChat(wb.chatProject?.id || 'quick', null)} />
+      <IconBtn icon="close" title="Exit grid" onClick={() => wb.setChatGrid(false)} />
+    </header>
+    <div className="chat-windows">
+      {shown.map(tile => <GridTile key={tile.session.key} {...tile} />)}
+      {!shown.length && <div className="view-empty">{liveOnly ? 'No active chats.' : 'Use + to start a chat.'}</div>}
+    </div>
+  </section>;
+}
+
+export default function ChatPanel({ project, where = 'aux', tab, gridKey }) {
   const { state, dispatch, toast } = useStore();
   const wb = useWB();
   const inEditor = where === 'editor';
-  const key = inEditor ? tab?.input?.key || null : wb.chatKey;
+  const key = gridKey ?? (inEditor ? tab?.input?.key || null : wb.chatKey);
   const setKey = (k) => {
+    if (gridKey) return wb.openChat(project.id, k);
     if (inEditor) {
       wb.updateTab(tab.id, { input: { ...tab.input, key: k } });
     } else wb.setChatKey(k);
@@ -130,7 +195,7 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
   const openInEditor = () => wb.openEditor('chat', { key: session.key, title: session.title, quick: isQuick || undefined });
   return (
     <div className={`cc ${inEditor ? 'in-editor' : ''}`}>
-      {!inEditor && wb.project && (
+      {where === 'aux' && wb.project && (
         <div className="cc-scope" role="tablist" aria-label="Chat with">
           <button role="tab" aria-selected={!isQuick} onClick={() => wb.setChatScope('project')} title="Chats of the open project: PROJECT.md, memory and the project's plugins">
             <I name="folder" /> {wb.project.name}
@@ -140,7 +205,7 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
           </button>
         </div>
       )}
-      <div className="cc-head">
+      {!gridKey && <div className="cc-head">
         <button className="title" onClick={pickChat} title={list.length ? 'Switch chat' : undefined}>
           <I name="sparkle" className="spark" />
           <span>{session ? session.title : 'New chat'}</span>
@@ -149,12 +214,13 @@ export default function ChatPanel({ project, where = 'aux', tab }) {
         {session?.status === 'running' && <span className="dot running" title="AI is working" />}
         <IconBtn icon="add" title="New Chat (Ctrl+Alt+N)" onClick={() => setKey(null)} />
         <IconBtn icon="history" title="All Chats" onClick={() => wb.revealView('chats')} />
+        <IconBtn icon="layout" title="Show All Chats in Grid" onClick={() => wb.setChatGrid(true)} />
         {!inEditor && <IconBtn icon="link-external" title="Open in Editor" disabled={!session} onClick={openInEditor} />}
         <IconBtn icon="ellipsis" title="More Actions" onClick={moreMenu} />
-      </div>
+      </div>}
       {historyError && <div role="alert">Could not load chat history. {historyError} <button onClick={() => setRetry(n => n + 1)}>Retry</button></div>}
       <Transcript project={project} session={session} onSession={setKey} items={key ? state.transcripts[key] : []} draft={key ? state.drafts[key] : null} transient={key ? state.transient[key] : null} />
-      <Composer key={JSON.stringify([project.id, key, tab?.id])} chatKey={key} panel={tab?.id || where} project={project} session={session} onSession={setKey} slash={session?.slashCommands?.length ? session.slashCommands : list.find((s) => s.slashCommands?.length)?.slashCommands || []} where={where} />
+      <Composer key={JSON.stringify([project.id, key, tab?.id])} chatKey={key} panel={tab?.id || 'aux'} project={project} session={session} onSession={setKey} slash={session?.slashCommands?.length ? session.slashCommands : list.find((s) => s.slashCommands?.length)?.slashCommands || []} where={where} />
       {menuEl}
     </div>
   );

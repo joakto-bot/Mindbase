@@ -1,6 +1,6 @@
 // Run with electron scripts/smoke-desktop.mjs after building.
 import { app, dialog } from 'electron';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,6 +9,15 @@ app.setPath('userData', profile);
 app.setLoginItemSettings = () => {};
 process.env.MINDBASE_DATA_DIR = join(profile, 'data');
 process.env.MINDBASE_PORT = '0';
+const gridTest = process.argv.includes('--grid-only');
+if (gridTest) {
+  const dir = join(process.env.MINDBASE_DATA_DIR, 'chat', '.mindbase', 'sessions');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'index.json'), JSON.stringify([
+    { key: 'lead', title: 'Sample lead', projectId: 'quick' },
+    { key: 'review', title: 'Review', projectId: 'quick', parent: 'lead' }
+  ]));
+}
 dialog.showErrorBox = (_, message) => { console.error(message); app.exit(1); };
 app.on('browser-window-created', (_, win) => {
   win.show = () => {};
@@ -40,6 +49,23 @@ app.on('browser-window-created', (_, win) => {
             !document.querySelector('.wb > .titlebar, .wb > .statusbar, .wb-main > .activitybar, .wb-main > .sidebar') &&
             document.querySelector('.wb-main').clientHeight >= innerHeight - 1`);
           if (!clean) continue;
+          if (gridTest) {
+            const result = await frame.executeJavaScript(`(async () => {
+              const delay = () => new Promise(resolve => setTimeout(resolve, 400));
+              document.querySelector('[title="Show All Chats in Grid"]').click();
+              await delay();
+              const tiles = document.querySelectorAll('.chat-tile');
+              if (tiles.length !== 2 || !document.querySelector('.chat-grid').innerText.includes('Agent of Sample lead')) return false;
+              tiles[1].scrollIntoView();
+              await delay();
+              if (!tiles[1].querySelector('textarea')?.offsetHeight) return false;
+              tiles[1].querySelector('.tile-title').click();
+              await delay();
+              return document.querySelector('.auxbar .title')?.innerText.includes('Review');
+            })()`);
+            console.log('Grid and agent navigation', result);
+            return app.exit(result ? 0 : 1);
+          }
           if (await contents.executeJavaScript("document.querySelector('.part.auxiliarybar')?.getBoundingClientRect().width > 0")) continue;
           if (!pickerOpened) {
             const visible = await contents.executeJavaScript(`document.querySelector('.sidebar')?.innerText.includes('Designer')`);

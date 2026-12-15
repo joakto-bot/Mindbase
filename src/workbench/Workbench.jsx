@@ -12,7 +12,7 @@ import EditorArea from './EditorArea.jsx';
 import BottomPanel from './BottomPanel.jsx';
 import StatusBar from './StatusBar.jsx';
 import QuickInput from './QuickInput.jsx';
-import ChatPanel from '../chat/ChatPanel.jsx';
+import ChatPanel, { ChatGrid } from '../chat/ChatPanel.jsx';
 import NewProject from '../components/NewProject.jsx';
 import { THEMES, applyThemeAttrs, themeById } from '../lib/themes.js';
 
@@ -114,6 +114,7 @@ export default function Workbench() {
       else if (action === 'panel' && w.contrib.panels.some(p => p.key === e.data.id)) w.setLayout({ panel: true, panelTab: e.data.id });
       else if (action === 'switchProject') w.openProject(e.data.id);
       else if (action === 'switchChat') w.openChat(e.data.id, e.data.key);
+      else if (action === 'chatGrid') w.setChatGrid(true);
       else if (action === 'newProjectChat') {
         w.openChat(w.projectId || 'quick', null);
         w.focusChat();
@@ -402,7 +403,8 @@ export default function Workbench() {
             <Sash onDrag={(d) => setLayout((l) => ({ sideWidth: Math.max(170, Math.min(700, l.sideWidth + d)) }))} />
           </>
         )}
-        <div className="center">
+        {wb.chatGrid && <ChatGrid />}
+        <div className="center" style={wb.chatGrid ? { display: 'none' } : undefined}>
           <EditorArea onNewProject={(o) => setCreating(o || {})} />
           {layout.panel && (
             <>
@@ -413,7 +415,7 @@ export default function Workbench() {
             </>
           )}
         </div>
-        {layout.aux && (!embedded || wb.chatProject) && (
+        {!wb.chatGrid && layout.aux && (!embedded || wb.chatProject) && (
           <>
             <Sash onDrag={(d) => setLayout((l) => ({ auxWidth: Math.max(300, Math.min(900, l.auxWidth - d)) }))} />
             <aside className="auxbar" style={{ width: layout.auxWidth }}>

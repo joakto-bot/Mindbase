@@ -1,5 +1,44 @@
 /* Chat in the Claude Code idiom: plain assistant text, tool calls as status-dot lines with indented results,
    user turns in a soft box, a rounded composer with mode and model controls underneath. */
+.chat-grid, .chat-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--wb-side);
+}
+.chat-grid, .chat-tile .cc { flex: 1; }
+.chat-grid header strong { margin-right: auto; }
+.chat-windows {
+  flex: 1;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 385px), 1fr));
+  grid-auto-rows: minmax(410px, 1fr);
+  padding: 8px;
+  gap: 8px;
+  background: var(--wb-bg);
+}
+.chat-tile { border: 1px solid var(--wb-border); border-radius: 8px; overflow: hidden; }
+.chat-tile.current, .chat-tile:focus-within { border-color: var(--wb-accent, #a38aff); }
+.tile-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  color: var(--wb-fg);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--wb-border);
+  text-align: left;
+  cursor: pointer;
+}
+.tile-title:hover { background: var(--wb-hover); }
+.tile-title > span:first-of-type { min-width: 0; flex: 1; }
+.tile-title strong, .tile-title small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tile-title small, .tile-status { color: var(--wb-muted); font-size: 11px; }
+.tile-status.running { color: var(--wb-accent, #a38aff); }
+.tile-status.permission { color: var(--wb-warn, #da9633); }
 .cc {
   height: 100%;
   display: flex;

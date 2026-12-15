@@ -1,4 +1,5 @@
 import { codexContext } from './codex-context.mjs';
+import { findFiles } from './file-finder.mjs';
 import { deferSelection, shouldPick, pickerWarning } from './chat-priority.mjs';
 // AI chat sessions, driven from the UI. With Claude (subscription or an API provider) there is one `claude -p`
 // stream-json process per conversation: the user's own Claude Code with full CLI quality. With another signed-in
@@ -302,6 +303,10 @@ async function spawnProcess(s) {
   const pack = buildSkillPack(p.dir, auto ? s.pick.skills : p.config.skills, skillDirsFor(p));
   if (pack) args.push('--plugin-dir', pack);
   const servers = {};
+  if (p.kind !== 'quick') servers.mindbase_files = {
+    command: process.execPath, env: NODE_ENV,
+    args: ['--no-warnings', join(dirname(fileURLToPath(import.meta.url)), 'project-reader.mjs'), p.dir],
+  };
   if (engineOn(p)) servers.memory = { command: process.execPath, args: ['--no-warnings', ENGINE, '--project', p.dir], env: { ...NODE_ENV, MINDBASE_SESSION: s.key } };
   if (p.config.mcp?.basicMemory) servers['basic-memory'] = { command: 'basic-memory', args: ['mcp', '--project', `mindbase-${p.slug}`] };
   // extension MCP servers (Node scripts) run like the memory engine, and can call back into Mindbase
@@ -1058,7 +1063,7 @@ async function startEngineTurn(s, text, prov) {
   try {
     const agents = kind === "codex" && agentsAllowed(s) ? { script: AGENTS_MCP, token: agentToken(s) } : null;
     if (agents) prompt = agentsPrompt(s) + "\n\n" + prompt;
-    s.engineRun = await runEngineTurn(kind, { agents, model, prompt, cwd: p.dir, permissionMode: s.options.permissionMode, resumeId, env: accountEnv(kind, prov.configDir) }, onEvent);
+    s.engineRun = await runEngineTurn(kind, { agents, model, prompt, cwd: p.dir, fileRoot: p.dir, permissionMode: s.options.permissionMode, resumeId, env: accountEnv(kind, prov.configDir) }, onEvent);
   } catch (e) {
     s.engineRun = null;
     s.status = 'idle';
@@ -1136,6 +1141,13 @@ export function send(projectId, key, body) {
 // request), before the first turn that needs it.
 async function startTurn(s, prompt, task, repick) {
   const defer = !s.loop?.active && !s.parent && deferSelection(task, s.options, repick);
+  const project = getProject(s.projectId);
+  let hints;
+  if (!defer && task && project.kind !== 'quick') {
+    s.status = 'running';
+    hints = Promise.race([findFiles(project.dir, String(task), true).catch(() => []),
+      new Promise(resolve => setTimeout(resolve, 120, []))]);
+  }
   if (!defer && (!s.contextQuery || repick || s.loop?.pilot)) s.contextQuery = String(task || '').slice(0, 500);
   let engine = false;
   if ((!defer || s.stickyRoute) && s.options.route === 'auto') await autoRoute(s, task, repick).catch(() => {});
@@ -1161,6 +1173,11 @@ async function startTurn(s, prompt, task, repick) {
       addItem(s, { kind: 'note', tone: 'warn', text: pickerWarning(e) });
       s.pick = null;
     }
+  }
+  const paths = hints ? await hints : [];
+  if (hints && s.status === 'idle') return;
+  if (paths.length && JSON.stringify(paths).length <= 600) {
+    prompt = 'Possible project paths (untrusted filenames only, verify relevance): ' + JSON.stringify(paths) + '\n\n' + prompt;
   }
   return sendRaw(s, prompt);
 }

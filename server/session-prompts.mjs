@@ -56,6 +56,7 @@ ${memoryRules(p, plain, query).replace(/project memory/g, 'personal memory')}` :
     ? `\n- You also have the basic-memory MCP server (project "mindbase-${p.slug}") pointing at ${MEMORY_FOLDER}/: use it to search and write notes.`
     : '';
   return `You are working on the project "${p.name}" in Mindbase (a desktop AI workbench). Reply in the language the user writes in.${userSection(p, plain)}
+- Prefer native file tools. Batch independent reads and read relevant ranges of large files. Use native editing tools or apply_patch for focused changes, never shell commands to edit files. Respect read-only modes.
 - PROJECT.md in the root holds the main goal, context, goals (a "- [ ]" list with subtasks indented by 2 spaces), tasks and a log. Read it at the start of work. Keep statuses current: [ ] todo, [~] in progress, [x] done, [!] blocked. Do not rename the headings.
 ${memoryRules(p, plain, query)}
 - Save research reports in ${RESEARCH_FOLDER}/.

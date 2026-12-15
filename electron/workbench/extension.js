@@ -19,7 +19,8 @@ exports.activate = context => {
       onDidChangeTreeData: refresh.event,
       getChildren: row => row ? row.children || [] : rows[id],
       getTreeItem(row) {
-        const item = new vscode.TreeItem(row.label, row.children ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+        const item = new vscode.TreeItem(row.label, !row.children ? vscode.TreeItemCollapsibleState.None :
+          row.priority ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
         if (row.uid) item.id = row.uid;
         else if (row.children) item.id = 'group:' + row.label;
         if (row.chat) item.contextValue = row.chat.status === 'ended' ? 'mindbase.chat' : 'mindbase.liveChat';
@@ -148,8 +149,8 @@ exports.activate = context => {
       icon: 'add', target: id === 'quick' ? { mindbaseAction: 'command', id: 'claude.quickChat' } : create }];
     const nodes = new Map(sessions.map(s => [s.key, {
       uid: id + ':' + s.key, label: s.title || 'Chat', chat: s,
-      icon: s.status === 'permission' ? 'bell' : s.status === 'running' ? 'sync~spin' : s.active ? 'comment-discussion' : 'comment',
-      description: [s.active && 'Active', s.status === 'permission' ? 'Waiting for you' : s.status === 'running' ? 'Working' : '',
+      icon: s.status === 'permission' ? 'bell' : s.status === 'running' ? 'sync~spin' : s.parent ? 'robot' : s.active ? 'comment-discussion' : 'comment',
+      description: [s.active && 'Current', s.parent && 'Agent', s.status === 'permission' ? 'Waiting for you' : s.status === 'running' ? 'Working' : s.status === 'waiting' ? 'Paused' : '',
         s.turns && s.turns + (s.turns === 1 ? ' turn' : ' turns')].filter(Boolean).join(' · '),
       target: { mindbaseAction: 'switchChat', id, key: s.key }
     }]));
@@ -159,11 +160,30 @@ exports.activate = context => {
       if (parent) (parent.children ||= []).push(node);
       else roots.push(node);
     }
-    for (const node of nodes.values()) node.children?.sort((a, b) => a.chat.lane - b.chat.lane);
-    return roots;
+    function summarize(node) {
+      const children = node.children || [];
+      const s = node.chat;
+      node.priority = s.active ? 4 : ({ permission: 3, running: 2, waiting: 1 }[s.status] || 0);
+      let total = 0, working = 0, waiting = 0;
+      for (const child of children) {
+        const stats = summarize(child);
+        total += stats.total;
+        working += stats.working;
+        waiting += stats.waiting;
+        node.priority = Math.max(node.priority, child.priority);
+      }
+      children.sort((a, b) => b.priority - a.priority || a.chat.lane - b.chat.lane);
+      if (total) node.description = [total + (total === 1 ? ' agent' : ' agents'), working && working + ' working',
+        waiting && waiting + ' need input', node.description].filter(Boolean).join(' · ');
+      node.tooltip = [node.label, node.description].filter(Boolean).join('\n');
+      return { total: total + 1, working: working + Number(s.status === 'running'), waiting: waiting + Number(s.status === 'permission') };
+    }
+    roots.forEach(summarize);
+    return roots.sort((a, b) => b.priority - a.priority);
   }
   const actions = {
     'mindbase.allTools': pickTool,
+    'mindbase.chatGrid': () => show({ mindbaseAction: 'chatGrid' }),
     'mindbase.newQuickChat': () => show({ mindbaseAction: 'command', id: 'claude.quickChat' }),
     'mindbase.findChat': async () => {
       const flatten = list => list.flatMap(row => row.chat ? [row, ...flatten(row.children || [])] : []);

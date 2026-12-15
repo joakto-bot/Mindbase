@@ -87,6 +87,7 @@ export function WorkbenchProvider({ children }) {
   const [quick, setQuick] = useState(null); // { mode: 'commands'|'files'|'pick'|'input', ... }
   const [extensions, setExtensions] = useState([]);
   const [chatKeys, setChatKeys] = useState({}); // chat workspace id -> open chat key
+  const [chatGrid, setChatGrid] = useState(false);
   const [quickChat, setQuickChat] = useState(null); // the built-in Quick Chat workspace (no project)
   const [chatScopeState, setChatScopeState] = useState(() => localStorage.getItem('mb-chat-scope') || 'project');
   const [composerSeed, setComposerSeed] = useState(null);
@@ -458,11 +459,13 @@ export function WorkbenchProvider({ children }) {
     localStorage.setItem(`mb-chat:${pid}`, k || '');
   }, []);
   const newQuickChat = useCallback(() => {
+    setChatGrid(false);
     setKeyFor('quick', null);
     setChatScope('quick');
   }, [setKeyFor, setChatScope]);
   const openChat = useCallback(
     (pid, k) => {
+      setChatGrid(false);
       setKeyFor(pid, k);
       setChatScope(pid === 'quick' ? 'quick' : 'project');
       setLayout({ aux: true });
@@ -600,6 +603,7 @@ export function WorkbenchProvider({ children }) {
     chatKey,
     setChatKey,
     quickChat,
+    chatGrid, setChatGrid,
     reloadQuickChat,
     chatScope,
     setChatScope,

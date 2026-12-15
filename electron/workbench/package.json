@@ -41,6 +41,7 @@
       { "command": "mindbase.newProjectChat", "title": "New Project Chat", "icon": "$(add)" },
       { "command": "mindbase.newQuickChat", "title": "New Quick Chat", "icon": "$(add)" },
       { "command": "mindbase.findChat", "title": "Find Chat", "icon": "$(search)" },
+      { "command": "mindbase.chatGrid", "title": "Show All Chats in Grid", "icon": "$(layout)" },
       { "command": "mindbase.chatEditor", "title": "Open in Editor" },
       { "command": "mindbase.renameChat", "title": "Rename Chat..." },
       { "command": "mindbase.stopChat", "title": "Stop AI Process" },
@@ -132,6 +133,7 @@
         { "command": "mindbase.newProjectChat", "when": "view == mindbase.projectChats", "group": "navigation@1" },
         { "command": "mindbase.newQuickChat", "when": "view == mindbase.quickChats", "group": "navigation@1" },
         { "command": "mindbase.findChat", "when": "view == mindbase.projectChats || view == mindbase.quickChats", "group": "navigation@2" },
+        { "command": "mindbase.chatGrid", "when": "view == mindbase.projectChats || view == mindbase.quickChats", "group": "navigation@0" },
         { "command": "mindbase.multi", "when": "view == mindbase.projectChats", "group": "navigation@3" },
         { "command": "mindbase.refreshLibrary", "when": "view == mindbase.library", "group": "navigation" },
         { "command": "mindbase.allTools", "when": "view == mindbase.tools", "group": "navigation" }

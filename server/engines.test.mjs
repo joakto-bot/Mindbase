@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { translate } from './engines.mjs';
+import { command, translate } from './engines.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+test('Codex project reader batches ranges and rejects traversal in resumed Plan chats', () => {
+  const fileRoot = fileURLToPath(new URL('.', import.meta.url));
+  const { args } = command('codex', { fileRoot, permissionMode: 'plan', resumeId: 'test', prompt: '' });
+  const prefix = 'mcp_servers.mindbase_files.args=';
+  const cli = JSON.parse(args.find(a => a.startsWith(prefix)).slice(prefix.length));
+  const files = [{ path: 'engines.test.mjs', start: 2, end: 2 }, { path: '../PROJECT.md' }, { path: 'engines.mjs', end: 1 }];
+  const input = JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'read_files', arguments: { files } } }) + '\n';
+  const { result } = JSON.parse(execFileSync(process.execPath, cli, { input, windowsHide: true }));
+  assert.match(result.content[0].text.trim(), /2: import assert.*;$/);
+  assert.match(result.content[1].text, /project-relative/);
+  assert.match(result.content[2].text, /1: \/\//);
+});
 
 test('codex exec --json lines become session, tool and text events', () => {
   const r = translate('codex', [
