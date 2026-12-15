@@ -38,6 +38,7 @@
       ]
     },
     "commands": [
+      { "command": "mindbase.rustSearch", "title": "Mindbase: Search Project in Rust", "enablement": "mindbase.rustActive" },
       { "command": "mindbase.newProjectChat", "title": "New Project Chat", "icon": "$(add)" },
       { "command": "mindbase.newQuickChat", "title": "New Quick Chat", "icon": "$(add)" },
       { "command": "mindbase.findChat", "title": "Find Chat", "icon": "$(search)" },
@@ -116,6 +117,7 @@
     ],
     "menus": {
       "commandPalette": [
+        { "command": "mindbase.rustSearch", "when": "mindbase.rustActive" },
         { "command": "mindbase.chatEditor", "when": "false" },
         { "command": "mindbase.renameChat", "when": "false" },
         { "command": "mindbase.stopChat", "when": "false" },
